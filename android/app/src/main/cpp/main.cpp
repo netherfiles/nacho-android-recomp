@@ -12,9 +12,14 @@
 
 #include <android/log.h>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <jni.h>
+#include <signal.h>
+#include <unistd.h>
+#include <unwind.h>
 
-#include <cstdlib>
+#include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -43,6 +48,9 @@ constexpr char kAppIdentifier[] = "dcc";
 std::mutex g_paths_mutex;
 std::string g_game_data_path;
 
+// Kept open so a crashing thread can still write to it.
+int g_crash_fd = -1;
+
 void SetHostPaths(std::string game_data) {
   std::lock_guard lock(g_paths_mutex);
   g_game_data_path = std::move(game_data);
@@ -53,10 +61,92 @@ std::string GetGameDataPath() {
   return g_game_data_path;
 }
 
+void WriteRaw(int fd, const char* text) {
+  if (fd < 0 || !text) {
+    return;
+  }
+  const size_t len = std::strlen(text);
+  ssize_t written = 0;
+  while (static_cast<size_t>(written) < len) {
+    const ssize_t n = ::write(fd, text + written, len - written);
+    if (n <= 0) {
+      return;
+    }
+    written += n;
+  }
+}
+
+struct TraceState {
+  int fd;
+  int depth;
+};
+
+_Unwind_Reason_Code TraceFrame(struct _Unwind_Context* ctx, void* arg) {
+  auto* state = static_cast<TraceState*>(arg);
+  if (state->depth >= 40) {
+    return _URC_END_OF_STACK;
+  }
+  const uintptr_t ip = _Unwind_GetIP(ctx);
+  if (ip) {
+    char line[40];
+    const int n = std::snprintf(line, sizeof(line), "  #%02d %p\n",
+                                state->depth, reinterpret_cast<void*>(ip));
+    if (n > 0) {
+      WriteRaw(state->fd, line);
+    }
+    ++state->depth;
+  }
+  return _URC_NO_REASON;
+}
+
+void CrashHandler(int sig) {
+  char header[64];
+  const int n = std::snprintf(header, sizeof(header),
+                              "\n=== native crash, signal %d ===\n", sig);
+  WriteRaw(g_crash_fd, header);
+  TraceState state{g_crash_fd, 0};
+  _Unwind_Backtrace(TraceFrame, &state);
+  ::fsync(g_crash_fd);
+  ::signal(sig, SIG_DFL);
+  ::raise(sig);
+}
+
+std::string OpenDiagnosticFile(const std::string& dir, const char* name) {
+  if (dir.empty()) {
+    return {};
+  }
+  std::string path = dir + "/" + name;
+  const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+  if (fd < 0) {
+    return {};
+  }
+  ::close(fd);
+  return path;
+}
+
+void InstallCrashHandler(const std::string& dir) {
+  if (dir.empty()) {
+    return;
+  }
+  const std::string path = dir + "/nacho-crash.txt";
+  g_crash_fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+  if (g_crash_fd < 0) {
+    return;
+  }
+  struct sigaction action {};
+  action.sa_handler = CrashHandler;
+  action.sa_flags = SA_RESETHAND;
+  sigemptyset(&action.sa_mask);
+  for (const int sig : {SIGSEGV, SIGABRT, SIGILL, SIGFPE, SIGBUS}) {
+    ::sigaction(sig, &action, nullptr);
+  }
+}
+
 // ApplicationInfo.nativeLibraryDir without JNI: the load path of this library.
 std::string QueryNativeLibraryDir() {
   Dl_info info{};
-  if (dladdr(reinterpret_cast<void*>(&QueryNativeLibraryDir), &info) && info.dli_fname) {
+  if (dladdr(reinterpret_cast<void*>(&QueryNativeLibraryDir), &info) &&
+      info.dli_fname) {
     std::string path(info.dli_fname);
     const size_t slash = path.find_last_of('/');
     if (slash != std::string::npos) {
@@ -106,6 +196,9 @@ class DccAndroidApp final : public rex::ReXApp {
 };
 
 int RunAndroidApp(int argc, char** argv) {
+  const std::string game_data = GetGameDataPath();
+  InstallCrashHandler(game_data);
+
   const std::string lib_dir = QueryNativeLibraryDir();
   JavaVM* java_vm = QueryJavaVm();
   if (!java_vm) {
@@ -114,14 +207,25 @@ int RunAndroidApp(int argc, char** argv) {
   }
 
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-  rex::SetAndroidApplicationContext(java_vm, SDL_GetAndroidActivity(), lib_dir.c_str());
+  rex::SetAndroidApplicationContext(java_vm, SDL_GetAndroidActivity(),
+                                    lib_dir.c_str());
 
   auto remaining = rex::cvar::Init(argc, argv);
   (void)remaining;
   rex::cvar::ApplyEnvironment();
+
+  // Keep a log next to the game so a phone-only test can still be debugged.
+  if (!game_data.empty()) {
+    const std::string log_path = OpenDiagnosticFile(game_data, "nacho-log.txt");
+    if (!log_path.empty()) {
+      rex::cvar::SetFlagByName("log_file", log_path);
+    }
+  }
+  rex::cvar::SetFlagByName("log_level", "debug");
+  rex::cvar::SetFlagByName("log_flush_interval", "1");
+
   rex::InitLoggingEarly();
 
-  const std::string game_data = GetGameDataPath();
   REXLOG_INFO("android_main: app={} lib_dir={}", kAppIdentifier, lib_dir);
   REXLOG_INFO("android_main: game data dir={}", game_data);
 
@@ -139,6 +243,7 @@ int RunAndroidApp(int argc, char** argv) {
   }
 
   if (!rex::InitializeAndroidSystemForApplicationContext()) {
+    REXLOG_ERROR("android_main: InitializeAndroidSystemForApplicationContext failed");
     return EXIT_FAILURE;
   }
 
@@ -146,7 +251,8 @@ int RunAndroidApp(int argc, char** argv) {
   {
     rex::ui::SDLWindowedAppContext app_context;
     if (!app_context.Initialize()) {
-      REXLOG_ERROR("android_main: SDLWindowedAppContext::Initialize failed: {}", SDL_GetError());
+      REXLOG_ERROR("android_main: SDLWindowedAppContext::Initialize failed: {}",
+                   SDL_GetError());
       return EXIT_FAILURE;
     }
 
@@ -176,7 +282,8 @@ int RunAndroidApp(int argc, char** argv) {
 
 // Called from GameActivity.onCreate() before SDL starts the native thread.
 extern "C" JNIEXPORT void JNICALL
-Java_com_nacho_recomp_GameActivity_nativeSetPaths(JNIEnv* env, jclass, jstring game_dir) {
+Java_com_nacho_recomp_GameActivity_nativeSetPaths(JNIEnv* env, jclass,
+                                                  jstring game_dir) {
   std::string value;
   if (game_dir) {
     const char* utf = env->GetStringUTFChars(game_dir, nullptr);
