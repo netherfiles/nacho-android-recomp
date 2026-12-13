@@ -1,6 +1,12 @@
 name: codegen
 on: workflow_dispatch
 
+env:
+  SDK_VERSION: "0.13.0"
+  # sha256 of rexglue-sdk-0.13.0-linux-amd64.zip, from the release notes.
+  SDK_SHA256: "271f501ff54b751f3cc70e2f018187b114eeb1efcc71823f2b3c30163f0810d3"
+  SDK_HOME: ${{ github.workspace }}/rexglue-sdk/out/install/linux-amd64
+
 jobs:
   codegen:
     runs-on: ubuntu-24.04
@@ -23,26 +29,38 @@ jobs:
 
       - name: Dependencias
         run: |
-          wget -q https://apt.llvm.org/llvm.sh
-          sudo bash llvm.sh 20
-          sudo apt-get install -y ninja-build pkg-config libgtk-3-dev libx11-xcb-dev libvulkan-dev liblz4-dev
+          sudo apt-get install -y libvulkan-dev libgtk-3-dev liblz4-dev
 
       - name: Cache do ReXGlue
         id: cache
         uses: actions/cache@v4
         with:
-          path: rexglue-bin
-          key: rexglue-v0.13.0-linux
+          path: ${{ env.SDK_HOME }}
+          key: rexglue-sdk-${{ env.SDK_VERSION }}-linux-amd64-${{ env.SDK_SHA256 }}
 
-      - name: Compilar o ReXGlue
+      - name: Baixar o ReXGlue
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          git clone --recursive --depth 1 --shallow-submodules --branch v0.13.0 https://github.com/rexglue/rexglue-sdk.git sdk
-          cd sdk
-          CC=clang-20 CXX=clang++-20 cmake --preset linux-amd64
-          cmake --build out/build/linux-amd64 --config Release --target rexglue
-          mkdir -p ../rexglue-bin
-          find out -type f \( -name rexglue -o -name '*.so*' \) -exec cp {} ../rexglue-bin/ \;
+          set -euo pipefail
+          url="https://github.com/rexglue/rexglue-sdk/releases/download/v${SDK_VERSION}/rexglue-sdk-${SDK_VERSION}-linux-amd64.zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.zip" "$url"
+          echo "${SDK_SHA256}  $RUNNER_TEMP/sdk.zip" | sha256sum -c -
+          mkdir -p rexglue-sdk/out/install
+          unzip -q "$RUNNER_TEMP/sdk.zip" -d rexglue-sdk/out/install
+          rm -f "$RUNNER_TEMP/sdk.zip"
+          find rexglue-sdk -maxdepth 3 | head -50
+
+      - name: Achar o rexglue
+        run: |
+          set -euo pipefail
+          bin="$(find "$SDK_HOME" -maxdepth 3 -type f -name rexglue -perm -u+x | head -n1)"
+          if [ -z "$bin" ]; then
+            echo "::error::rexglue nao encontrado em $SDK_HOME"
+            find rexglue-sdk -maxdepth 4 | head -100
+            exit 1
+          fi
+          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
+          "$bin" --version
 
       - name: Gerar o C++
         run: |
@@ -51,7 +69,7 @@ jobs:
           mkdir -p nacho/assets
           cp default.xex nacho/assets/
           cd nacho
-          LD_LIBRARY_PATH=$GITHUB_WORKSPACE/rexglue-bin $GITHUB_WORKSPACE/rexglue-bin/rexglue codegen dcc_manifest.toml 2>&1 | tee ../codegen.log
+          LD_LIBRARY_PATH=$SDK_HOME/lib:$SDK_HOME/bin $(find "$SDK_HOME" -maxdepth 3 -type f -name rexglue -perm -u+x | head -n1) codegen dcc_manifest.toml 2>&1 | tee ../codegen.log
 
       - name: Guardar resultado
         if: always()
@@ -62,3 +80,4 @@ jobs:
             codegen.log
             nacho/generated
           retention-days: 3
+          if-no-files-found: warn
