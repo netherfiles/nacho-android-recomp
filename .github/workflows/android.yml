@@ -55,6 +55,7 @@ jobs:
           if ! sudo apt-get install -y --no-install-recommends \
               pkg-config libx11-xcb-dev libx11-dev libxext-dev libxrandr-dev \
               libxfixes-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev \
+              libxkbcommon-x11-dev libxss-dev libxtst-dev libxkbfile-dev \
               libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
               >> /tmp/apt.log 2>&1; then
             tail -n 40 /tmp/apt.log
