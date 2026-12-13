@@ -50,7 +50,7 @@ if(EXISTS "${DCC_GENERATED_DIR}/default/sources.cmake")
     add_library(dcc_default OBJECT ${GENERATED_SOURCES})
     target_include_directories(dcc_default PRIVATE "${DCC_GENERATED_DIR}/default")
     target_compile_options(dcc_default PRIVATE
-        -ffp-model=strict -fno-strict-aliasing -fwrapy)
+        -ffp-model=strict -fno-strict-aliasing -fwrapv)
     if(EXISTS "${DCC_GENERATED_DIR}/default/dcc_pch.h")
         target_precompile_headers(dcc_default PRIVATE
             "${DCC_GENERATED_DIR}/default/dcc_pch.h")
