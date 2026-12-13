@@ -6,8 +6,11 @@ default.xex
 *.pak
 data.pak
 nxeart
-assets/
 game/
+
+# The entrypoint must be in the repo, so assets/default.xex is allowed.
+assets/*
+!assets/default.xex
 
 # Generated recompiled C++ (produced by the codegen workflow)
 generated/

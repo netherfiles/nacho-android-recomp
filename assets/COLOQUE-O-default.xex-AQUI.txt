@@ -1,0 +1,5 @@
+Coloque aqui o arquivo default.xex do jogo, com exatamente este nome:
+
+  assets/default.xex
+
+Este arquivo .txt pode ficar ou ser apagado depois. Ele existe so para a pasta assets/ aparecer no repositorio.
