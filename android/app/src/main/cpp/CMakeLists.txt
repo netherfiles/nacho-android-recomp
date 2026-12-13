@@ -39,12 +39,10 @@ set(SDL_POWER ON CACHE BOOL "" FORCE)
 
 add_subdirectory("${REXSDK_DIR}" rexglue EXCLUDE_FROM_ALL)
 
-# The SDK headers are used by the app and by the generated guest code.
-set(REX_SDK_INCLUDE_DIRS
-    "${REXSDK_DIR}/include"
-    "${REXSDK_DIR}/thirdparty/fmt/include"
-    "${REXSDK_DIR}/thirdparty/spdlog/include"
-)
+# Use the SDK include directories, including the ones it generates in its
+# build tree, without pulling in the SDK objects a second time.
+set(REX_SDK_INCLUDES
+    "$<TARGET_PROPERTY:rexcore,INTERFACE_INCLUDE_DIRECTORIES>")
 
 # ReXApp lives in the SDK as a source file, so the app compiles it itself.
 add_library(main SHARED
@@ -57,7 +55,9 @@ if(EXISTS "${DCC_GENERATED_DIR}/default/sources.cmake")
     add_library(dcc_default OBJECT ${GENERATED_SOURCES})
     target_include_directories(dcc_default PRIVATE
         "${DCC_GENERATED_DIR}/default"
-        ${REX_SDK_INCLUDE_DIRS})
+        ${REX_SDK_INCLUDES})
+    target_link_libraries(dcc_default PRIVATE
+        fmt::fmt simde tomlplusplus spdlog::spdlog)
     target_compile_options(dcc_default PRIVATE
         -ffp-model=strict -fno-strict-aliasing -fwrapv)
     if(EXISTS "${DCC_GENERATED_DIR}/default/dcc_pch.h")
@@ -73,7 +73,7 @@ endif()
 
 target_include_directories(main PRIVATE
     "${DCC_GENERATED_DIR}/default"
-    ${REX_SDK_INCLUDE_DIRS})
+    ${REX_SDK_INCLUDES})
 target_compile_definitions(main PRIVATE
     DCC_ANDROID=1
     REXGLUE_BUILD_CONFIG="${CMAKE_BUILD_TYPE}")
