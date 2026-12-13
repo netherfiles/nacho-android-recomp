@@ -43,7 +43,13 @@ jobs:
           [ -d "$SDK/ndk/$NDK_VERSION" ] || need="$need ndk;$NDK_VERSION"
           [ -d "$SDK/cmake/$CMAKE_VERSION" ] || need="$need cmake;$CMAKE_VERSION"
           if [ -n "$need" ]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install $need > /dev/null
+            set +o pipefail
+            if ! yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install $need \
+                > /tmp/sdkmanager.log 2>&1; then
+              tail -n 30 /tmp/sdkmanager.log
+              exit 1
+            fi
+            set -o pipefail
           fi
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
