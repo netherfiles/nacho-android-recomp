@@ -85,13 +85,13 @@ jobs:
             if ! CC=clang CXX=clang++ cmake --preset linux-amd64 \
                 -S rexglue-sdk -B build-host > /tmp/configure.log 2>&1; then
               echo "::error::cmake configure failed"
-              tail -n 60 /tmp/configure.log
+              tail -n 40 /tmp/configure.log
               exit 1
             fi
             if ! cmake --build build-host --config Release --target rexglue \
                 -j "$(nproc)" > /tmp/build.log 2>&1; then
               echo "::error::rexglue build failed"
-              tail -n 100 /tmp/build.log
+              tail -n 40 /tmp/build.log
               exit 1
             fi
             mkdir -p rexglue-host
@@ -105,7 +105,7 @@ jobs:
           set -euo pipefail
           if ! ./rexglue-host/rexglue codegen dcc_manifest_android.toml > /tmp/codegen.log 2>&1; then
             echo "::error::codegen failed"
-            tail -n 60 /tmp/codegen.log
+            tail -n 40 /tmp/codegen.log
             exit 1
           fi
           tail -n 15 /tmp/codegen.log
@@ -122,10 +122,19 @@ jobs:
           if ! gradle --no-daemon --console=plain assembleDebug \
               -PrexSdkDir="$GITHUB_WORKSPACE/rexglue-sdk" > /tmp/gradle.log 2>&1; then
             echo "::error::gradle failed"
-            grep -v "^Download" /tmp/gradle.log | tail -n 120
+            grep -v "^Download" /tmp/gradle.log | tail -n 60
             exit 1
           fi
           ls -l app/build/outputs/apk/debug/
+
+      - name: Guardar os logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: /tmp/*.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Guardar o APK
         if: always()
