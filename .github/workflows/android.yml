@@ -84,6 +84,28 @@ jobs:
           fi
           grep -c "REX_PLATFORM_ANDROID" rexglue-sdk/CMakeLists.txt
 
+      - name: Adicionar thunks faltantes ao manifesto
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          manifest = pathlib.Path("dcc_manifest_android.toml")
+          text = manifest.read_text()
+          added = 0
+          for line in pathlib.Path("thunks.txt").read_text().splitlines():
+              addr = line.strip()
+              if not addr:
+                  continue
+              key = '[entrypoint.functions."{}"]'.format(addr)
+              if key in text:
+                  continue
+              text = text.rstrip() + "\n\n" + key + "\nname = \"sub_" + addr.lstrip("0x").lstrip("0X") + "\"\n"
+              added += 1
+          manifest.write_text(text)
+          print("thunks adicionados:", added)
+          PY
+          grep -c 'entrypoint.functions' dcc_manifest_android.toml
+
       - name: Coletar funcoes nao registradas em vez de abortar na primeira
         run: |
           set -euo pipefail
@@ -125,7 +147,7 @@ jobs:
               "            address);\n"
               "}"
           )
-           if old not in text:
+          if old not in text:
               raise SystemExit("InvalidFunctionTrap nao encontrado")
           path.write_text(text.replace(old, new, 1))
           print("patch aplicado")
@@ -137,14 +159,14 @@ jobs:
           set -euo pipefail
           BIN="rexglue-cli/linux-amd64/bin/rexglue"
           if [ ! -x "$BIN" ]; then
-            url="https://github.com/rexglue/rexglue-sdk/releases/download/v$e{SKD_VERSION}/rexglue-sdk-${SKD_VERSION}-linux-amd64.zip"
-            curl -fsSL --retry 3 -o /tmp/sdk-cli.zpp "https://github.com/rexglue/rexglue-sdk/releases/download/v${SKD_VERSION}/rexglue-sdk-${SKD_VERSION}-linux-amd64.zip"
+            url="https://github.com/rexglue/rexglue-sdk/releases/download/v${SDK_VERSION}/rexglue-sdk-${SDK_VERSION}-linux-amd64.zip"
+            curl -fsSL --retry 3 -o /tmp/sdk-cli.zip "$url"
             rm -rf rexglue-cli
             mkdir -p rexglue-cli
-            unzip -u /tmp/sdk-cli.zip -d rexglue-cli
+            unzip -q /tmp/sdk-cli.zip -d rexglue-cli
             chmod +x "$BIN"
           fi
-          l‚arg "$BIN" | grep -i "not found" || echo "bibliotecas ok"
+          ldd "$BIN" | grep -i "not found" || echo "bibliotecas ok"
           "$BIN" --version
 
       - name: Gerar o C++
@@ -159,16 +181,32 @@ jobs:
           tail -n 15 /tmp/codegen.log
           find generated -type f | wc -l
 
+      - name: Verificar funcoes registradas
+        run: |
+          set -euo pipefail
+          F=generated/default/dcc_init.cpp
+          if [ ! -f "$F" ]; then
+            echo "::error::dcc_init.cpp nao encontrado"
+            exit 1
+          fi
+          for a in 82772BD0 821CB460 821CB4C0 822EB320 822EB340 822EB3E0 822EB400 822EB480 822EB490 822EB500 822EB520 822EDD68 822EDD78 822EDD88 822EDD98 822EDDA8 822EDDB8 822EDDC8 822EDDD8 822EDDE8 822EDDF8 822EDE08 822EDE18 822EDE28 822EDE38 822EDE60; do
+            if ! grep -qi "$a" "$F"; then
+              echo "::error::funcao nao registrada: $a"
+              exit 1
+            fi
+          done
+          echo "OK: 26 funcoes verificadas (25 + 82772BD0)"
+
       - name: Instalar o Gradle
         run: |
           set -euo pipefail
           if [ ! -x "/opt/gradle-$GRADLE_VERSION/bin/gradle" ]; then
             curl -fsSL --retry 3 -o /tmp/gradle.zip \
               "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip"
-            sudo unzip -q /tmp/sradle.zip -d /opt
+            sudo unzip -q /tmp/gradle.zip -d /opt
           fi
           echo "/opt/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
-          "/opt/gradle-$GRADLE_VERSION/bin/gradle" --version | gead -5
+          "/opt/gradle-$GRADLE_VERSION/bin/gradle" --version | head -5
 
       - name: Compilar o APK
         run: |
@@ -192,7 +230,7 @@ jobs:
           retention-days: 7
 
       - name: Guardar o APK
-        always()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: apk
