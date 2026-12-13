@@ -2,6 +2,8 @@ package com.nacho.recomp;
 
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.widget.TextView;
 
 import org.libsdl.app.SDLActivity;
 
@@ -14,17 +16,36 @@ public final class GameActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        String gameDir = getIntent().getStringExtra("game_dir");
-        if (gameDir == null || gameDir.isEmpty()) {
-            gameDir = MainActivity.GAME_DIR;
-        }
+        Diag.log("GameActivity.onCreate enter");
         try {
-            nativeSetPaths(gameDir);
-        } catch (UnsatisfiedLinkError e) {
-            // The native side reports the missing path in its own log.
+            String gameDir = getIntent().getStringExtra("game_dir");
+            if (gameDir == null || gameDir.isEmpty()) {
+                gameDir = MainActivity.GAME_DIR;
+            }
+            Diag.log("GameActivity game_dir=" + gameDir);
+            try {
+                nativeSetPaths(gameDir);
+                Diag.log("GameActivity nativeSetPaths ok");
+            } catch (Throwable error) {
+                Diag.logThrowable("nativeSetPaths", error);
+            }
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            super.onCreate(savedInstanceState);
+            Diag.log("GameActivity.onCreate returned from SDLActivity");
+        } catch (Throwable error) {
+            Diag.logThrowable("GameActivity.onCreate", error);
+            showError(error);
         }
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-        super.onCreate(savedInstanceState);
+    }
+
+    private void showError(Throwable error) {
+        TextView text = new TextView(this);
+        text.setGravity(Gravity.CENTER);
+        text.setTextSize(14);
+        text.setText("Falha ao iniciar o jogo:\n" + error + "\n\nVeja "
+                + MainActivity.GAME_DIR + "/nacho-java.txt");
+        text.setPadding(48, 48, 48, 48);
+        setContentView(text);
     }
 
     @Override

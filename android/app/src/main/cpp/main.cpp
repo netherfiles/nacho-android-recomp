@@ -18,6 +18,7 @@
 #include <unistd.h>
 #include <unwind.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -43,13 +44,15 @@ namespace {
 constexpr char kAppIdentifier[] = "dcc";
 
 #define ALOGE(...) __android_log_print(ANDROID_LOG_ERROR, "nacho", __VA_ARGS__)
+#define ALOGI(...) __android_log_print(ANDROID_LOG_INFO, "nacho", __VA_ARGS__)
 
 // Written by Java before the SDL thread starts, read on the SDL thread.
 std::mutex g_paths_mutex;
 std::string g_game_data_path;
 
 // Kept open so a crashing thread can still write to it.
-int g_crash_fd = -1;
+std::atomic<int> g_crash_fd{-1};
+char g_crash_path[512] = "/sdcard/Doritos/nacho-crash.txt";
 
 void SetHostPaths(std::string game_data) {
   std::lock_guard lock(g_paths_mutex);
@@ -100,39 +103,25 @@ _Unwind_Reason_Code TraceFrame(struct _Unwind_Context* ctx, void* arg) {
 }
 
 void CrashHandler(int sig) {
+  int fd = g_crash_fd.load();
+  if (fd < 0) {
+    fd = ::open(g_crash_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+  }
   char header[64];
   const int n = std::snprintf(header, sizeof(header),
                               "\n=== native crash, signal %d ===\n", sig);
-  WriteRaw(g_crash_fd, header);
-  TraceState state{g_crash_fd, 0};
+  WriteRaw(fd, header);
+  TraceState state{fd, 0};
   _Unwind_Backtrace(TraceFrame, &state);
-  ::fsync(g_crash_fd);
+  ::fsync(fd);
+  if (fd >= 0 && fd != g_crash_fd.load()) {
+    ::close(fd);
+  }
   ::signal(sig, SIG_DFL);
   ::raise(sig);
 }
 
-std::string OpenDiagnosticFile(const std::string& dir, const char* name) {
-  if (dir.empty()) {
-    return {};
-  }
-  std::string path = dir + "/" + name;
-  const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
-  if (fd < 0) {
-    return {};
-  }
-  ::close(fd);
-  return path;
-}
-
-void InstallCrashHandler(const std::string& dir) {
-  if (dir.empty()) {
-    return;
-  }
-  const std::string path = dir + "/nacho-crash.txt";
-  g_crash_fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
-  if (g_crash_fd < 0) {
-    return;
-  }
+void InstallCrashHandler() {
   struct sigaction action {};
   action.sa_handler = CrashHandler;
   action.sa_flags = SA_RESETHAND;
@@ -197,12 +186,12 @@ class DccAndroidApp final : public rex::ReXApp {
 
 int RunAndroidApp(int argc, char** argv) {
   const std::string game_data = GetGameDataPath();
-  InstallCrashHandler(game_data);
+  ALOGI("android_main: enter, game data dir=%s", game_data.c_str());
 
   const std::string lib_dir = QueryNativeLibraryDir();
   JavaVM* java_vm = QueryJavaVm();
   if (!java_vm) {
-    ALOGE("JavaVM unavailable");
+    ALOGE("android_main: JavaVM unavailable");
     return EXIT_FAILURE;
   }
 
@@ -216,8 +205,9 @@ int RunAndroidApp(int argc, char** argv) {
 
   // Keep a log next to the game so a phone-only test can still be debugged.
   if (!game_data.empty()) {
-    const std::string log_path = OpenDiagnosticFile(game_data, "nacho-log.txt");
-    if (!log_path.empty()) {
+    const std::string log_path = game_data + "/nacho-log.txt";
+    if (FILE* probe = std::fopen(log_path.c_str(), "a")) {
+      std::fclose(probe);
       rex::cvar::SetFlagByName("log_file", log_path);
     }
   }
@@ -241,6 +231,7 @@ int RunAndroidApp(int argc, char** argv) {
       REXLOG_INFO("android_main: default.xex found ({} bytes)", size);
     }
   }
+  rex::FlushLogging();
 
   if (!rex::InitializeAndroidSystemForApplicationContext()) {
     REXLOG_ERROR("android_main: InitializeAndroidSystemForApplicationContext failed");
@@ -292,6 +283,15 @@ Java_com_nacho_recomp_GameActivity_nativeSetPaths(JNIEnv* env, jclass,
       env->ReleaseStringUTFChars(game_dir, utf);
     }
   }
+  if (!value.empty()) {
+    std::snprintf(g_crash_path, sizeof(g_crash_path), "%s/nacho-crash.txt",
+                  value.c_str());
+    const int fd = ::open(g_crash_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) {
+      g_crash_fd.store(fd);
+    }
+  }
+  ALOGI("nativeSetPaths: %s", value.c_str());
   SetHostPaths(std::move(value));
 }
 
@@ -299,6 +299,12 @@ REX_DEFINE_APP(dcc, DccAndroidApp::Create);
 
 int main(int argc, char* argv[]) {
   return RunAndroidApp(argc, argv);
+}
+
+// Runs as soon as libmain.so is loaded, before any native call from Java.
+JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM*, void*) {
+  InstallCrashHandler();
+  return JNI_VERSION_1_6;
 }
 
 #endif  // REX_PLATFORM_ANDROID
