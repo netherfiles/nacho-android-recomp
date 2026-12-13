@@ -10,6 +10,7 @@ env:
   SDK_COMMIT: "0c7b01a0ac0479801757507d80533f662fa0815d"
   SDK_VERSION: "0.10.0"
   GRADLE_VERSION: "8.10.2"
+  CMAKE_VERSION: "3.30.5"
   PATCH_REPO: "https://raw.githubusercontent.com/EvilNathan/cod3-android/f9b9dc4563756b01ffeb821d2db4aa56853943b8/android/patches/rexglue-android.patch"
   NDK_VERSION: "27.3.13750724"
 
@@ -38,14 +39,16 @@ jobs:
         run: |
           set -euo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if [ ! -d "$SDK/ndk/$NDK_VERSION" ]; then
-            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install \
-              "ndk;$NDK_VERSION" "cmake;3.30.5" > /dev/null
+          need=""
+          [ -d "$SDK/ndk/$NDK_VERSION" ] || need="$need ndk;$NDK_VERSION"
+          [ -d "$SDK/cmake/$CMAKE_VERSION" ] || need="$need cmake;$CMAKE_VERSION"
+          if [ -n "$need" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install $need > /dev/null
           fi
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
-          ls "$SDK/ndk"
+          ls "$SDK/ndk" "$SDK/cmake"
 
       - name: Cache do SDK
         uses: actions/cache@v4
@@ -120,7 +123,7 @@ jobs:
           if ! gradle --no-daemon --console=plain assembleDebug \
               -PrexSdkDir="$GITHUB_WORKSPACE/rexglue-sdk" > /tmp/gradle.log 2>&1; then
             echo "::error::gradle failed"
-            grep -v "^Download" /tmp/gradle.log | tail -n 60
+            grep -v "^Download" /tmp/gradle.log | tail -n 80
             exit 1
           fi
           ls -l app/build/outputs/apk/debug/
