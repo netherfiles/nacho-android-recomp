@@ -8,6 +8,7 @@ on:
 
 env:
   SDK_COMMIT: "0c7b01a0ac0479801757507d80533f662fa0815d"
+  SDK_VERSION: "0.10.0"
   PATCH_REPO: "https://raw.githubusercontent.com/EvilNathan/cod3-android/f9b9dc4563756b01ffeb821d2db4aa56853943b8/android/patches/rexglue-android.patch"
   NDK_VERSION: "27.3.13750724"
 
@@ -45,43 +46,15 @@ jobs:
           echo "ANDROID_NDK_HOME=$SDK/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           ls "$SDK/ndk"
 
-      - name: Dependencias do codegen (host)
-        run: |
-          set -euo pipefail
-          if ! sudo apt-get update > /tmp/apt.log 2>&1; then
-            tail -n 30 /tmp/apt.log
-            exit 1
-          fi
-          if ! sudo apt-get install -y --no-install-recommends \
-              pkg-config gcc g++ libx11-xcb-dev libx11-dev libxext-dev libxrandr-dev \
-              libxfixes-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev \
-              libxkbcommon-x11-dev libxss-dev libxtst-dev libxkbfile-dev \
-              libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
-              >> /tmp/apt.log 2>&1; then
-            tail -n 40 /tmp/apt.log
-            exit 1
-          fi
-          pkg-config --exists x11-xcb && echo "x11-xcb ok"
-
-      - name: Testar std::expected
-        run: |
-          echo '#include <expected>' > /tmp/exp.cpp
-          echo 'int main(){ std::expected<int,int> e = 1; return e.value(); }' >> /tmp/exp.cpp
-          echo "== clang++ =="
-          clang++ --version | head -2
-          clang++ -std=c++23 -fsyntax-only /tmp/exp.cpp && echo "clang: ok" || echo "clang: falhou"
-          echo "== g++ =="
-          g++ --version | head -1
-          g++ -std=c++23 -fsyntax-only /tmp/exp.cpp && echo "gcc: ok" || echo "gcc: falhou"
-
       - name: Cache do SDK
         uses: actions/cache@v4
         with:
           path: |
             rexglue-sdk
+            rexglue-cli
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: rexglue-sdk-${{ env.SDK_COMMIT }}-v1
+          key: rexglue-sdk-${{ env.SDK_COMMIT }}-v2
 
       - name: Baixar o ReXGlue e aplicar o patch
         run: |
@@ -101,39 +74,31 @@ jobs:
           fi
           grep -c "REX_PLATFORM_ANDROID" rexglue-sdk/CMakeLists.txt
 
-      - name: Cache do codegen (host)
-        uses: actions/cache@v4
-        with:
-          path: rexglue-host
-          key: rexglue-host-${{ env.SDK_COMMIT }}-v2
-
-      - name: Compilar o codegen (host)
+      - name: Baixar o codegen 0.10.0
         run: |
           set -euo pipefail
-          if [ ! -x rexglue-host/rexglue ]; then
-            if ! cmake --preset linux-amd64 -S rexglue-sdk -B build-host \
-                -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
-                > /tmp/configure.log 2>&1; then
-              echo "::error::cmake configure failed"
-              tail -n 40 /tmp/configure.log
+          if [ ! -x rexglue-cli/rexglue ]; then
+            url="https://github.com/rexglue/rexglue-sdk/releases/download/v${SDK_VERSION}/rexglue-sdk-${SDK_VERSION}-linux-amd64.zip"
+            curl -fsSL --retry 3 -o /tmp/sdk-cli.zip "$url"
+            rm -rf rexglue-cli
+            mkdir -p rexglue-cli
+            unzip -q /tmp/sdk-cli.zip -d rexglue-cli
+            found="$(find rexglue-cli -type f -name rexglue -perm -u+x | head -n1)"
+            if [ -z "$found" ]; then
+              echo "::error::rexglue binary not found in the release zip"
+              find rexglue-cli -maxdepth 3 | head -40
               exit 1
             fi
-            if ! cmake --build build-host --config Release --target rexglue \
-                -j "$(nproc)" > /tmp/build.log 2>&1; then
-              echo "::error::rexglue build failed"
-              tail -n 40 /tmp/build.log
-              exit 1
-            fi
-            mkdir -p rexglue-host
-            find build-host -name rexglue -type f -perm -u+x -exec cp {} rexglue-host/ \;
+            cp "$found" rexglue-cli/rexglue
           fi
-          chmod +x rexglue-host/rexglue
-          rexglue-host/rexglue --version
+          chmod +x rexglue-cli/rexglue
+          ldd rexglue-cli/rexglue | grep -i "not found" || echo "bibliotecas ok"
+          rexglue-cli/rexglue --version
 
       - name: Gerar o C++
         run: |
           set -euo pipefail
-          if ! ./rexglue-host/rexglue codegen dcc_manifest_android.toml > /tmp/codegen.log 2>&1; then
+          if ! ./rexglue-cli/rexglue codegen dcc_manifest_android.toml > /tmp/codegen.log 2>&1; then
             echo "::error::codegen failed"
             tail -n 40 /tmp/codegen.log
             exit 1
