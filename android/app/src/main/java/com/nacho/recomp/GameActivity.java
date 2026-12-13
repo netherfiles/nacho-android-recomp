@@ -1,7 +1,9 @@
 package com.nacho.recomp;
 
 import android.content.pm.ActivityInfo;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.view.Gravity;
 import android.widget.TextView;
 
@@ -35,6 +37,17 @@ public final class GameActivity extends SDLActivity {
         } catch (Throwable error) {
             Diag.logThrowable("GameActivity.onCreate", error);
             showError(error);
+        }
+    }
+
+    /** Called from native code to open a content:// URI. */
+    public static ParcelFileDescriptor openContentFd(String uri, String mode) {
+        try {
+            return getContext().getContentResolver()
+                    .openFileDescriptor(Uri.parse(uri), mode == null ? "r" : mode);
+        } catch (Throwable error) {
+            Diag.logThrowable("openContentFd " + uri, error);
+            return null;
         }
     }
 
