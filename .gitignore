@@ -21,7 +21,16 @@ ppc/
 # ReXGlue SDK and third-party checkouts
 rexglue/
 sdk/
+rexglue-sdk/
+rexglue-host/
 thirdparty/rexglue/
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
 
 # Build output
 build/
