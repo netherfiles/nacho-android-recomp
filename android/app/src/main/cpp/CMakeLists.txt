@@ -39,6 +39,13 @@ set(SDL_POWER ON CACHE BOOL "" FORCE)
 
 add_subdirectory("${REXSDK_DIR}" rexglue EXCLUDE_FROM_ALL)
 
+# The SDK headers are used by the app and by the generated guest code.
+set(REX_SDK_INCLUDE_DIRS
+    "${REXSDK_DIR}/include"
+    "${REXSDK_DIR}/thirdparty/fmt/include"
+    "${REXSDK_DIR}/thirdparty/spdlog/include"
+)
+
 # ReXApp lives in the SDK as a source file, so the app compiles it itself.
 add_library(main SHARED
     main.cpp
@@ -48,7 +55,9 @@ add_library(main SHARED
 if(EXISTS "${DCC_GENERATED_DIR}/default/sources.cmake")
     include("${DCC_GENERATED_DIR}/default/sources.cmake")
     add_library(dcc_default OBJECT ${GENERATED_SOURCES})
-    target_include_directories(dcc_default PRIVATE "${DCC_GENERATED_DIR}/default")
+    target_include_directories(dcc_default PRIVATE
+        "${DCC_GENERATED_DIR}/default"
+        ${REX_SDK_INCLUDE_DIRS})
     target_compile_options(dcc_default PRIVATE
         -ffp-model=strict -fno-strict-aliasing -fwrapv)
     if(EXISTS "${DCC_GENERATED_DIR}/default/dcc_pch.h")
@@ -62,7 +71,9 @@ else()
         "The APK will only present a cleared swapchain.")
 endif()
 
-target_include_directories(main PRIVATE "${DCC_GENERATED_DIR}/default")
+target_include_directories(main PRIVATE
+    "${DCC_GENERATED_DIR}/default"
+    ${REX_SDK_INCLUDE_DIRS})
 target_compile_definitions(main PRIVATE
     DCC_ANDROID=1
     REXGLUE_BUILD_CONFIG="${CMAKE_BUILD_TYPE}")
