@@ -302,7 +302,7 @@ int main(int argc, char* argv[]) {
 }
 
 // Runs as soon as libmain.so is loaded, before any native call from Java.
-JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM*, void*) {
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM*, void*) {
   InstallCrashHandler();
   return JNI_VERSION_1_6;
 }
