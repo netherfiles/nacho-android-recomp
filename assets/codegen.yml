@@ -1,0 +1,51 @@
+name: codegen
+on: workflow_dispatch
+
+jobs:
+  codegen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh 20
+          sudo apt-get install -y ninja-build pkg-config libgtk-3-dev libx11-xcb-dev libvulkan-dev liblz4-dev
+
+      - name: Cache do ReXGlue
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: rexglue-bin
+          key: rexglue-v0.13.0-linux
+
+      - name: Compilar o ReXGlue
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --recursive --depth 1 --shallow-submodules --branch v0.13.0 https://github.com/rexglue/rexglue-sdk.git sdk
+          cd sdk
+          CC=clang-20 CXX=clang++-20 cmake --preset linux-amd64
+          cmake --build out/build/linux-amd64 --config Release --target rexglue
+          mkdir -p ../rexglue-bin
+          find out -type f \( -name rexglue -o -name '*.so*' \) -exec cp {} ../rexglue-bin/ \;
+
+      - name: Gerar o C++
+        run: |
+          set -o pipefail
+          git clone --depth 1 https://github.com/Otakinho-Radiscal/Nacho-recomp.git nacho
+          mkdir -p nacho/assets
+          cp default.xex nacho/assets/
+          cd nacho
+          LD_LIBRARY_PATH=$GITHUB_WORKSPACE/rexglue-bin $GITHUB_WORKSPACE/rexglue-bin/rexglue codegen dcc_manifest.toml 2>&1 | tee ../codegen.log
+
+      - name: Guardar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codegen
+          path: |
+            codegen.log
+            nacho/generated
+          retention-days: 3
