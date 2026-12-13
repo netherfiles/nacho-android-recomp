@@ -1,0 +1,35 @@
+# Game files: never commit these. The build needs your own copy.
+default.xex
+*.xex
+*.xexp
+*.iso
+*.pak
+data.pak
+nxeart
+assets/
+game/
+
+# Generated recompiled C++ (produced by the codegen workflow)
+generated/
+ppc/
+
+# ReXGlue SDK and third-party checkouts
+rexglue/
+sdk/
+thirdparty/rexglue/
+
+# Build output
+build/
+out/
+.cxx/
+*.o
+*.so
+*.a
+*.apk
+*.aab
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
