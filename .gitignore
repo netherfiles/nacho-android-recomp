@@ -9,8 +9,10 @@ nxeart
 game/
 
 # The entrypoint must be in the repo, so assets/default.xex is allowed.
+# assets/default.zip holds the same file, packed.
 assets/*
 !assets/default.xex
+!assets/default.zip
 
 # Generated recompiled C++ (produced by the codegen workflow)
 generated/

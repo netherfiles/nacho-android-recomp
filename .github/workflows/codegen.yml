@@ -1,94 +1,64 @@
-# Generates the recompiled C++ from assets/default.xex with ReXGlue 0.13.0.
-#
-# Draft: the codegen.yml you attached never arrived in the chat, so this one is
-# written from the base project (Otakinho-Radiscal/Nacho-recomp) and from the
-# SDK release layout. Replace it if your version differs.
-
-name: Codegen
-
-on:
-  workflow_dispatch:
-  push:
-    paths:
-      - "dcc_manifest.toml"
-      - "dcc_tu_manifest.toml"
-      - "assets/default.xex"
-      - ".github/workflows/codegen.yml"
-
-concurrency:
-  group: codegen-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-
-env:
-  SDK_VERSION: "0.13.0"
-  # sha256 of rexglue-sdk-0.13.0-linux-amd64.zip, from the release notes.
-  SDK_SHA256: "271f501ff54b751f3cc70e2f018187b114eeb1efcc71823f2b3c30163f0810d3"
-  SDK_HOME: ${{ github.workspace }}/rexglue-sdk/out/install/linux-amd64
+name: codegen
+on: workflow_dispatch
 
 jobs:
   codegen:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - name: Check out the project
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Check that the game file is here
+      - name: Descompactar o arquivo do jogo
         run: |
           set -euo pipefail
-          if [ ! -f assets/default.xex ]; then
-            echo "::error file=assets/default.xex::assets/default.xex is missing. Codegen needs your own game file. It is listed in .gitignore, so you must add it on purpose: git add -f assets/default.xex"
-            exit 1
+          if [ ! -f default.xex ]; then
+            if [ -f assets/default.zip ]; then
+              unzip -o assets/default.zip -d .
+            else
+              echo "::error::Nao achei default.xex nem assets/default.zip"
+              exit 1
+            fi
           fi
-          ls -l assets/default.xex
+          ls -l default.xex
 
-      - name: Restore the ReXGlue SDK
-        id: sdk-cache
+      - name: Dependencias
+        run: |
+          wget -q https://apt.llvm.org/llvm.sh
+          sudo bash llvm.sh 20
+          sudo apt-get install -y ninja-build pkg-config libgtk-3-dev libx11-xcb-dev libvulkan-dev liblz4-dev
+
+      - name: Cache do ReXGlue
+        id: cache
         uses: actions/cache@v4
         with:
-          path: ${{ github.workspace }}/rexglue-sdk/out/install/linux-amd64
-          key: rexglue-sdk-${{ env.SDK_VERSION }}-linux-amd64-${{ env.SDK_SHA256 }}
+          path: rexglue-bin
+          key: rexglue-v0.13.0-linux
 
-      - name: Download the ReXGlue SDK
-        if: steps.sdk-cache.outputs.cache-hit != 'true'
+      - name: Compilar o ReXGlue
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          set -euo pipefail
-          url="https://github.com/rexglue/rexglue-sdk/releases/download/v${SDK_VERSION}/rexglue-sdk-${SDK_VERSION}-linux-amd64.zip"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.zip" "$url"
-          echo "${SDK_SHA256}  $RUNNER_TEMP/sdk.zip" | sha256sum -c -
-          mkdir -p rexglue-sdk/out/install
-          unzip -q "$RUNNER_TEMP/sdk.zip" -d rexglue-sdk/out/install
-          rm -f "$RUNNER_TEMP/sdk.zip"
-          ls -l "$SDK_HOME"
+          git clone --recursive --depth 1 --shallow-submodules --branch v0.13.0 https://github.com/rexglue/rexglue-sdk.git sdk
+          cd sdk
+          CC=clang-20 CXX=clang++-20 cmake --preset linux-amd64
+          cmake --build out/build/linux-amd64 --config Release --target rexglue
+          mkdir -p ../rexglue-bin
+          find out -type f \( -name rexglue -o -name '*.so*' \) -exec cp {} ../rexglue-bin/ \;
 
-      - name: Find the rexglue tool
+      - name: Gerar o C++
         run: |
-          set -euo pipefail
-          bin="$(find "$SDK_HOME" -maxdepth 3 -type f -name rexglue -perm -u+x | head -n1)"
-          if [ -z "$bin" ]; then
-            echo "::error::rexglue not found under $SDK_HOME"
-            find "$SDK_HOME" -maxdepth 3 | head -50
-            exit 1
-          fi
-          echo "$(dirname "$bin")" >> "$GITHUB_PATH"
-          "$bin" --version
+          set -o pipefail
+          git clone --depth 1 https://github.com/Otakinho-Radiscal/Nacho-recomp.git nacho
+          mkdir -p nacho/assets
+          cp default.xex nacho/assets/
+          cd nacho
+          LD_LIBRARY_PATH=$GITHUB_WORKSPACE/rexglue-bin $GITHUB_WORKSPACE/rexglue-bin/rexglue codegen dcc_manifest.toml 2>&1 | tee ../codegen.log
 
-      - name: Generate the C++
-        run: |
-          set -euo pipefail
-          mkdir -p generated/default
-          rexglue codegen dcc_manifest.toml
-          echo "--- generated files ---"
-          find generated -type f | wc -l
-          find generated -type f | head -20
-
-      - name: Keep the C++ as an artifact
+      - name: Guardar resultado
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: generated-cpp
-          path: generated/
-          if-no-files-found: error
-          retention-days: 14
+          name: codegen
+          path: |
+            codegen.log
+            nacho/generated
+          retention-days: 3
