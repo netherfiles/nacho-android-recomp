@@ -1,3 +1,79 @@
+# Builds the arm64 APK. The ReXGlue SDK used here is 0.10.0 plus the Android
+# patch from EvilNathan/cod3-android (BSD-3-Clause), because 0.13.0 has no
+# Android platform layer.
+name: android
+
+on:
+  workflow_dispatch:
+
+env:
+  SDK_COMMIT: "0c7b01a0ac0479801757507d80533f662fa0815d"
+  SDK_VERSION: "0.10.0"
+  PATCH_REPO: "https://raw.githubusercontent.com/EvilNathan/cod3-android/f9b9dc4563756b01ffeb821d2db4aa56853943b8/android/patches/rexglue-android.patch"
+  NDK_VERSION: "27.3.13750724"
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descompactar o arquivo do jogo
+        run: |
+          set -euo pipefail
+          mkdir -p assets
+          if [ ! -f assets/default.xex ]; then
+            unzip -o assets/default.zip -d assets
+          fi
+          ls -l assets/default.xex
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Preparar o SDK do Android
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK/ndk/$NDK_VERSION" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install \
+              "ndk;$NDK_VERSION" "cmake;3.30.5" > /dev/null
+          fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          ls "$SDK/ndk"
+
+      - name: Cache do SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            rexglue-sdk
+            rexglue-cli
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: rexglue-sdk-${{ env.SDK_COMMIT }}-v2
+
+      - name: Baixar o ReXGlue e aplicar o patch
+        run: |
+          set -euo pipefail
+          if [ ! -f rexglue-sdk/.nacho-ready ]; then
+            rm -rf rexglue-sdk
+            git init -q rexglue-sdk
+            cd rexglue-sdk
+            git remote add origin https://github.com/rexglue/rexglue-sdk.git
+            git fetch -q --depth 1 origin "$SDK_COMMIT"
+            git checkout -q FETCH_HEAD
+            git submodule update --init --recursive --depth 1 --quiet
+            curl -fsSL -o /tmp/rexglue-android.patch "$PATCH_REPO"
+            patch -p1 --forward --fuzz=0 < /tmp/rexglue-android.patch
+            touch .nacho-ready
+            cd ..
+          fi
+          grep -c "REX_PLATFORM_ANDROID" rexglue-sdk/CMakeLists.txt
+
       - name: Baixar o codegen 0.10.0
         run: |
           set -euo pipefail
@@ -12,3 +88,49 @@
           fi
           ldd "$BIN" | grep -i "not found" || echo "bibliotecas ok"
           "$BIN" --version
+
+      - name: Gerar o C++
+        run: |
+          set -euo pipefail
+          BIN="rexglue-cli/linux-amd64/bin/rexglue"
+          if ! "$BIN" codegen dcc_manifest_android.toml > /tmp/codegen.log 2>&1; then
+            echo "::error::codegen failed"
+            tail -n 40 /tmp/codegen.log
+            exit 1
+          fi
+          tail -n 15 /tmp/codegen.log
+          find generated -type f | wc -l
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Compilar o APK
+        run: |
+          set -euo pipefail
+          cd android
+          if ! gradle --no-daemon --console=plain assembleDebug \
+              -PrexSdkDir="$GITHUB_WORKSPACE/rexglue-sdk" > /tmp/gradle.log 2>&1; then
+            echo "::error::gradle failed"
+            grep -v "^Download" /tmp/gradle.log | tail -n 60
+            exit 1
+          fi
+          ls -l app/build/outputs/apk/debug/
+
+      - name: Guardar os logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: /tmp/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Guardar o APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
+          retention-days: 14
