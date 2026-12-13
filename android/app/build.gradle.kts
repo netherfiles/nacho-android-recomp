@@ -60,7 +60,7 @@ android {
     }
 
     sourceSets {
-        getByName("main").java.srcDirs += "$rexSdkDir/thirdparty/sdl3/android-project/app/src/main/java"
+        getByName("main").java.srcDir("$rexSdkDir/thirdparty/sdl3/android-project/app/src/main/java")
     }
 
     packaging {
