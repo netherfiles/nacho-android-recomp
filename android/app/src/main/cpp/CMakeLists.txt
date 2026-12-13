@@ -39,9 +39,9 @@ set(SDL_POWER ON CACHE BOOL "" FORCE)
 
 add_subdirectory("${REXSDK_DIR}" rexglue EXCLUDE_FROM_ALL)
 
-# The SDK installs ReXApp as a source file, so the app compiles it itself.
+# ReXApp lives in the SDK as a source file, so the app compiles it itself.
 add_library(main SHARED
-    src/main.cpp
+    main.cpp
     "${REXSDK_DIR}/src/ui/rex_app.cpp"
 )
 
@@ -50,7 +50,7 @@ if(EXISTS "${DCC_GENERATED_DIR}/default/sources.cmake")
     add_library(dcc_default OBJECT ${GENERATED_SOURCES})
     target_include_directories(dcc_default PRIVATE "${DCC_GENERATED_DIR}/default")
     target_compile_options(dcc_default PRIVATE
-        -ffp-model=strict -fno-strict-aliasing -fwrapv)
+        -ffp-model=strict -fno-strict-aliasing -fwrapy)
     if(EXISTS "${DCC_GENERATED_DIR}/default/dcc_pch.h")
         target_precompile_headers(dcc_default PRIVATE
             "${DCC_GENERATED_DIR}/default/dcc_pch.h")
@@ -68,7 +68,7 @@ target_compile_definitions(main PRIVATE
     REXGLUE_BUILD_CONFIG="${CMAKE_BUILD_TYPE}")
 target_link_libraries(main PRIVATE rex::ui rex::runtime SDL3::SDL3)
 
-# The Xenos plugin is dlopen'd by name from the native library directory.
+# The Xenos plugin is dlopened by name from the native library directory.
 if(TARGET rexgpu-xenos)
     add_dependencies(main rexgpu-xenos)
 endif()
