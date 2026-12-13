@@ -1,0 +1,23 @@
+# Manifesto para a versao Android do ReXGlue (0.10.0 + patch do cod3-android).
+# O manifesto de PC pede 0.13.0; este pede a versao que o APK usa.
+
+[project]
+name = "dcc"
+sdk_version = "0.10.0"
+game_root = "assets"
+
+[entrypoint]
+file_path = "assets/default.xex"
+out_directory_path = "generated/default"
+includes = []
+
+# sub_8285DCB0: switch por tabela de bytes (0x820ECEF8) sem checagem de limite.
+[[entrypoint.switch_tables]]
+address = 0x8285DCF4
+register = 11
+labels = [
+  0x8285DD28, 0x8285DD28, 0x8285DD28, 0x8285DD28,
+  0x8285DE00, 0x8285DD28, 0x8285DD28, 0x8285DD28,
+  0x8285DD28, 0x8285DCF8, 0x8285DD28, 0x8285DD28,
+  0x8285DCF8, 0x8285DCF8, 0x8285DCF8, 0x8285DCF8,
+]
