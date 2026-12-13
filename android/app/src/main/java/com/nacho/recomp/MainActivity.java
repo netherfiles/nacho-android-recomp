@@ -19,6 +19,8 @@ import java.io.File;
 public final class MainActivity extends Activity {
     /** This is where the game files go. */
     static final String GAME_DIR = "/sdcard/Doritos";
+    /** Expected size of data.pak in bytes. */
+    static final long EXPECTED_DATA_PAK_SIZE = 55672832L;
 
     private TextView status;
 
@@ -89,13 +91,29 @@ public final class MainActivity extends Activity {
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
         }
-        boolean xex = new File(GAME_DIR, "default.xex").isFile();
+        File xexFile = new File(GAME_DIR, "default.xex");
+        File dataPak = new File(GAME_DIR, "data.pak");
+        boolean xex = xexFile.isFile();
+        boolean dataOk = dataPak.isFile() && dataPak.length() == EXPECTED_DATA_PAK_SIZE;
         String access = hasAllFiles() ? "sim" : "nao";
-        String files = xex ? "encontrado" : "nao encontrado";
+        String files = xex ? "encontrado" : "NAO ENCONTRADO";
+        String pakStatus = !dataPak.isFile() ? "NAO ENCONTRADO"
+                : (dataPak.length() == EXPECTED_DATA_PAK_SIZE ? "ok (" + dataPak.length() + " bytes)"
+                        : "tamanho errado (" + dataPak.length() + " bytes, esperado " + EXPECTED_DATA_PAK_SIZE + ")");
+
+        StringBuilder warning = new StringBuilder();
+        if (!xex) {
+            warning.append("AVISO: default.xex nao encontrado em ").append(GAME_DIR).append(".\n");
+        }
+        if (!dataOk) {
+            warning.append("AVISO: data.pak ausente ou com tamanho errado em ").append(GAME_DIR).append(".\n");
+        }
 
         status.setText("Pasta: " + GAME_DIR + "\n"
                 + "default.xex: " + files + "\n"
+                + "data.pak: " + pakStatus + "\n"
                 + "Acesso a arquivos: " + access + "\n\n"
+                + (warning.length() > 0 ? warning + "\n" : "")
                 + libraryReport() + "\n"
                 + "Log: " + GAME_DIR + "/nacho-java.txt");
     }
@@ -132,6 +150,16 @@ public final class MainActivity extends Activity {
 
     private void startGame() {
         Diag.log("startGame");
+        File xexFile = new File(GAME_DIR, "default.xex");
+        File dataPak = new File(GAME_DIR, "data.pak");
+        if (!xexFile.isFile() || !dataPak.isFile()
+                || dataPak.length() != EXPECTED_DATA_PAK_SIZE) {
+            Diag.log("startGame blocked: missing game files");
+            refresh();
+            android.widget.Toast.makeText(this,
+                    "Faltam arquivos do jogo em " + GAME_DIR, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         Intent intent = new Intent(this, GameActivity.class);
         intent.putExtra("game_dir", GAME_DIR);
         startActivity(intent);
