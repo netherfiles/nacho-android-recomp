@@ -39,6 +39,13 @@ set(SDL_POWER ON CACHE BOOL "" FORCE)
 
 add_subdirectory("${REXSDK_DIR}" rexglue EXCLUDE_FROM_ALL)
 
+# The SDK comments the USB camera imports out. This game needs them.
+if(TARGET rexruntime AND
+   EXISTS "${REXSDK_DIR}/src/kernel/xboxkrnl/xboxkrnl_usbcam.cpp")
+    target_sources(rexruntime PRIVATE
+        "${REXSDK_DIR}/src/kernel/xboxkrnl/xboxkrnl_usbcam.cpp")
+endif()
+
 # Use the SDK include directories, including the ones it generates in its
 # build tree, without pulling in the SDK objects a second time.
 set(REX_SDK_INCLUDES
