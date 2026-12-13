@@ -64,13 +64,13 @@ jobs:
             git remote add origin https://github.com/rexglue/rexglue-sdk.git
             git fetch -q --depth 1 origin "$SDK_COMMIT"
             git checkout -q FETCH_HEAD
-            git submodule update --init --recursive --depth 1
+            git submodule update --init --recursive --depth 1 --quiet
             curl -fsSL -o /tmp/rexglue-android.patch "$PATCH_REPO"
             patch -p1 --forward --fuzz=0 < /tmp/rexglue-android.patch
             touch .nacho-ready
             cd ..
           fi
-          grep -n "REX_PLATFORM_ANDROID" rexglue-sdk/CMakeLists.txt | head -3
+          grep -c "REX_PLATFORM_ANDROID" rexglue-sdk/CMakeLists.txt
 
       - name: Cache do codegen (host)
         uses: actions/cache@v4
@@ -82,12 +82,20 @@ jobs:
         run: |
           set -euo pipefail
           if [ ! -x rexglue-host/rexglue ]; then
-            cd rexglue-sdk
-            CC=clang CXX=clang++ cmake --preset linux-amd64
-            cmake --build out/build/linux-amd64 --config Release --target rexglue -j "$(nproc)"
-            cd ..
+            if ! CC=clang CXX=clang++ cmake --preset linux-amd64 \
+                -S rexglue-sdk -B build-host > /tmp/configure.log 2>&1; then
+              echo "::error::cmake configure failed"
+              tail -n 60 /tmp/configure.log
+              exit 1
+            fi
+            if ! cmake --build build-host --config Release --target rexglue \
+                -j "$(nproc)" > /tmp/build.log 2>&1; then
+              echo "::error::rexglue build failed"
+              tail -n 100 /tmp/build.log
+              exit 1
+            fi
             mkdir -p rexglue-host
-            find rexglue-sdk/out/build -name rexglue -type f -perm -u+x -exec cp {} rexglue-host/ \;
+            find build-host -name rexglue -type f -perm -u+x -exec cp {} rexglue-host/ \;
           fi
           chmod +x rexglue-host/rexglue
           rexglue-host/rexglue --version
@@ -95,9 +103,13 @@ jobs:
       - name: Gerar o C++
         run: |
           set -euo pipefail
-          ./rexglue-host/rexglue codegen dcc_manifest_android.toml
+          if ! ./rexglue-host/rexglue codegen dcc_manifest_android.toml > /tmp/codegen.log 2>&1; then
+            echo "::error::codegen failed"
+            tail -n 60 /tmp/codegen.log
+            exit 1
+          fi
+          tail -n 15 /tmp/codegen.log
           find generated -type f | wc -l
-          ls generated/default | head -10
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -107,7 +119,12 @@ jobs:
         run: |
           set -euo pipefail
           cd android
-          gradle --no-daemon assembleDebug -PrexSdkDir="$GITHUB_WORKSPACE/rexglue-sdk"
+          if ! gradle --no-daemon --console=plain assembleDebug \
+              -PrexSdkDir="$GITHUB_WORKSPACE/rexglue-sdk" > /tmp/gradle.log 2>&1; then
+            echo "::error::gradle failed"
+            grep -v "^Download" /tmp/gradle.log | tail -n 120
+            exit 1
+          fi
           ls -l app/build/outputs/apk/debug/
 
       - name: Guardar o APK
@@ -115,8 +132,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: |
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/.cxx/**/build.ninja
+          path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
           retention-days: 14
