@@ -53,7 +53,7 @@ jobs:
             exit 1
           fi
           if ! sudo apt-get install -y --no-install-recommends \
-              pkg-config libx11-xcb-dev libx11-dev libxext-dev libxrandr-dev \
+              pkg-config gcc g++ libx11-xcb-dev libx11-dev libxext-dev libxrandr-dev \
               libxfixes-dev libxi-dev libxcursor-dev libxinerama-dev libxkbcommon-dev \
               libxkbcommon-x11-dev libxss-dev libxtst-dev libxkbfile-dev \
               libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
@@ -62,6 +62,17 @@ jobs:
             exit 1
           fi
           pkg-config --exists x11-xcb && echo "x11-xcb ok"
+
+      - name: Testar std::expected
+        run: |
+          echo '#include <expected>' > /tmp/exp.cpp
+          echo 'int main(){ std::expected<int,int> e = 1; return e.value(); }' >> /tmp/exp.cpp
+          echo "== clang++ =="
+          clang++ --version | head -2
+          clang++ -std=c++23 -fsyntax-only /tmp/exp.cpp && echo "clang: ok" || echo "clang: falhou"
+          echo "== g++ =="
+          g++ --version | head -1
+          g++ -std=c++23 -fsyntax-only /tmp/exp.cpp && echo "gcc: ok" || echo "gcc: falhou"
 
       - name: Cache do SDK
         uses: actions/cache@v4
@@ -94,14 +105,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: rexglue-host
-          key: rexglue-host-${{ env.SDK_COMMIT }}-v1
+          key: rexglue-host-${{ env.SDK_COMMIT }}-v2
 
       - name: Compilar o codegen (host)
         run: |
           set -euo pipefail
           if [ ! -x rexglue-host/rexglue ]; then
-            if ! CC=clang CXX=clang++ cmake --preset linux-amd64 \
-                -S rexglue-sdk -B build-host > /tmp/configure.log 2>&1; then
+            if ! cmake --preset linux-amd64 -S rexglue-sdk -B build-host \
+                -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ \
+                > /tmp/configure.log 2>&1; then
               echo "::error::cmake configure failed"
               tail -n 40 /tmp/configure.log
               exit 1
