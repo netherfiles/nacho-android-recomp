@@ -84,6 +84,54 @@ jobs:
           fi
           grep -c "REX_PLATFORM_ANDROID" rexglue-sdk/CMakeLists.txt
 
+      - name: Coletar funcoes nao registradas em vez de abortar na primeira
+        run: |
+          set -euo pipefail
+          F=rexglue-sdk/src/system/function_dispatcher.cpp
+          python3 - "$F" <<'PY'
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          if "NACHO_UNREGISTERED" in text:
+              print("patch ja aplicado")
+              raise SystemExit(0)
+
+          include_old = "#include <rex/assert.h>"
+          if include_old not in text:
+              raise SystemExit("include nao encontrado")
+          text = text.replace(include_old, "#include <atomic>\n\n" + include_old, 1)
+
+          old = (
+              "static void InvalidFunctionTrap(PPCContext& ctx, uint8_t* /*base*/) {\n"
+              '  REX_FATAL("Call to invalid or unregistered function at guest address 0x{:08X}",\n'
+              "            ctx.last_indirect_target);\n"
+              "}"
+          )
+          new = (
+              "static void InvalidFunctionTrap(PPCContext& ctx, uint8_t* /*base*/) {\n"
+              "  // NACHO_UNREGISTERED: registra o alvo e segue, para colher varios\n"
+              "  // enderecos em um build so. Depois de 64 alvos ainda aborta.\n"
+              "  static std::atomic<uint32_t> hits{0};\n"
+              "  const uint32_t hit = hits.fetch_add(1) + 1;\n"
+              "  const uint32_t address = ctx.last_indirect_target;\n"
+              "  if (hit <= 64) {\n"
+              '    REXCPU_ERROR("[NACHO_UNREGISTERED] 0x{:08X}", address);\n'
+              "    ctx.r3.u64 = 0;\n"
+              "    return;\n"
+              "  }\n"
+              '  REX_FATAL("Call to invalid or unregistered function at guest address 0x{:08X}",\n'
+              "            address);\n"
+              "}"
+          )
+          if old not in text:
+              raise SystemExit("InvalidFunctionTrap nao encontrado")
+          path.write_text(text.replace(old, new, 1))
+          print("patch aplicado")
+          PY
+          grep -n "NACHO_UNREGISTERED" "$F" | head -3
+
       - name: Baixar o codegen 0.10.0
         run: |
           set -euo pipefail

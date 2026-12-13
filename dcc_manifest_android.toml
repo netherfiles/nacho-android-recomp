@@ -21,3 +21,10 @@ labels = [
   0x8285DD28, 0x8285DCF8, 0x8285DD28, 0x8285DD28,
   0x8285DCF8, 0x8285DCF8, 0x8285DCF8, 0x8285DCF8,
 ]
+
+# Chamada indireta vista no log do aparelho (tela preta, logo apos o primeiro
+# frame): o alvo esta dentro da faixa de codigo, mas a analise nao o achou.
+# Sem esta entrada o runtime aborta com "Call to invalid or unregistered
+# function at guest address 0x82772BD0".
+[entrypoint.functions."0x82772BD0"]
+name = "sub_82772BD0"
