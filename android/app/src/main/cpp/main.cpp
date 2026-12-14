@@ -155,8 +155,16 @@ void InstallLateDiagnostics() {
   });
   std::thread([]() {
     for (int i = 0;; ++i) {
-      std::this_thread::sleep_for(std::chrono::seconds(2));
-      REXLOG_INFO("nacho heartbeat {}", i);
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+      long rss_kb = -1;
+      if (FILE* f = std::fopen("/proc/self/status", "r")) {
+        char line[256];
+        while (std::fgets(line, sizeof(line), f)) {
+          if (std::sscanf(line, "VmRSS: %ld kB", &rss_kb) == 1) break;
+        }
+        std::fclose(f);
+      }
+      REXLOG_INFO("nacho heartbeat {} rss={}MB", i, rss_kb / 1024);
       rex::FlushLogging();
     }
   }).detach();
@@ -339,7 +347,7 @@ Java_com_nacho_recomp_GameActivity_nativeSetPaths(JNIEnv* env, jclass,
   if (!value.empty()) {
     std::snprintf(g_crash_path, sizeof(g_crash_path), "%s/nacho-crash.txt",
                   value.c_str());
-    const int fd = ::open(g_crash_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    const int fd = ::open(g_crash_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) {
       g_crash_fd.store(fd);
     }
