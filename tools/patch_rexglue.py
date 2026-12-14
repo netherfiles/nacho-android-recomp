@@ -421,13 +421,32 @@ def patch_xma(sdk: pathlib.Path) -> None:
 
 
 def fix_generated_gotos(root: pathlib.Path) -> None:
-    """Turn cross-function gotos in generated code into tail calls.
+    """Turn cross-function gotos in generated code into real tail calls.
 
     Registering every pointer-called address splits some original
     functions at loop heads. The codegen then emits `goto loc_<addr>`
     in the parent even though that label now lives in the split-off
     function, which does not compile. The target is a registered
-    function, so a tail call preserves the semantics.
+    function, so a tail call preserves the semantics -- but only a
+    *guaranteed* one: plain `sub_X(ctx, base); return;` is an ordinary
+    C++ call, and when the split point is a loop head every iteration
+    pushes another host frame until the guest thread's host stack
+    overflows (runs #36/#37 died silently ~2.2 s in, no crash file:
+    the fault handler itself had no stack left). [[clang::musttail]]
+    makes the compiler guarantee the sibling call or refuse to build.
+    All generated functions share the exact signature
+    void(PPCContext&, uint8_t*), which musttail requires.
+
+    The previous version of this fix also had a semantic bug: a
+    conditional goto became `if (cond) sub_X(ctx, base); return;`,
+    which returns unconditionally and truncates the function when the
+    branch is not taken. Conditional sites are braced now.
+
+    Unresolved jump/branch sites get the same treatment via
+    REX_TAIL_CALL_INDIRECT_FUNC (injected into dcc_pch.h below).
+    Unresolved *call* sites are different: the guest expects to come
+    back through LR, so those become a plain indirect call with no
+    return, letting execution continue after the call site.
     """
     import re
 
@@ -435,6 +454,49 @@ def fix_generated_gotos(root: pathlib.Path) -> None:
     if not gen.is_dir():
         print(f"no generated code at {gen}, skipping goto fix")
         return
+
+    # Inject the tail-call indirect dispatch macro into the PCH.
+    pch = gen / "dcc_pch.h"
+    if pch.is_file():
+        pch_text = pch.read_text()
+        if "REX_TAIL_CALL_INDIRECT_FUNC" not in pch_text:
+            pch_text += """
+// NACHO_TAIL_CALL: like REX_CALL_INDIRECT_FUNC, but as a guaranteed
+// tail call for branch/jump sites whose target was split into its own
+// registered function. Plain call+return would grow the host stack on
+// every loop iteration through such a site.
+#define REX_TAIL_CALL_INDIRECT_FUNC(x)                                     \
+  do {                                                                     \
+    uint32_t rex_tail_target_ = (uint32_t)(x);                             \
+    PPCFunc* rex_tail_func_ = nullptr;                                     \
+    if ((uint32_t)(rex_tail_target_ - REX_CODE_BASE) <                     \
+        REX_CODE_SIZE + REX_THUNK_RESERVE_SIZE) [[likely]] {               \
+      rex_tail_func_ = REX_LOOKUP_FUNC(base, rex_tail_target_);            \
+    }                                                                      \
+    if (!rex_tail_func_) [[unlikely]] {                                    \
+      ctx.last_indirect_target = rex_tail_target_;                         \
+      rex_tail_func_ =                                                     \
+          rex::runtime::ResolveIndirectFunction(rex_tail_target_);         \
+    }                                                                      \
+    [[clang::musttail]] return rex_tail_func_(ctx, base);                  \
+  } while (0)
+"""
+            pch.write_text(pch_text)
+            print("injected REX_TAIL_CALL_INDIRECT_FUNC into dcc_pch.h")
+
+    # Sorted guest function starts, for fallthrough repair below.
+    import bisect
+    import json
+
+    func_starts = []
+    partition = gen / "codegen.partition.json"
+    if partition.is_file():
+        try:
+            assignments = json.loads(partition.read_text())["assignments"]
+            func_starts = sorted(int(k, 16) for k in assignments)
+        except Exception as exc:  # noqa: BLE001 - diagnostic only
+            print(f"could not parse {partition}: {exc}")
+
     fixed = 0
     for path in sorted(gen.glob("dcc_recomp.*.cpp")):
         text = path.read_text()
@@ -457,34 +519,218 @@ def fix_generated_gotos(root: pathlib.Path) -> None:
                 changed = True
                 fixed += 1
                 decls.append(f"DECLARE_REX_FUNC(sub_{label[4:]});")
-                return f"sub_{label[4:]}(ctx, base); return;"
+                return f"[[clang::musttail]] return sub_{label[4:]}(ctx, base);"
 
             body = re.sub(r"goto (loc_[0-9A-Fa-f]+);", repl, body)
-            # Unresolved jump/branch/call sites whose target is a
-            # registered function: dispatch indirectly as a tail call
-            # instead of aborting.
-            def fatal_repl(m: "re.Match[str]") -> str:
+
+            # Unresolved jump/branch sites: tail dispatch. Unresolved
+            # call sites: plain dispatch, execution continues after.
+            def jump_repl(m: "re.Match[str]") -> str:
                 nonlocal changed, fixed
                 changed = True
                 fixed += 1
-                return f"REX_CALL_INDIRECT_FUNC({m.group(1)}); return;"
+                return f"REX_TAIL_CALL_INDIRECT_FUNC({m.group(1)});"
+
+            def call_repl(m: "re.Match[str]") -> str:
+                nonlocal changed, fixed
+                changed = True
+                fixed += 1
+                return f"REX_CALL_INDIRECT_FUNC({m.group(1)});"
 
             body = re.sub(
-                r'REX_FATAL\("Jump target (0x[0-9A-F]+) unresolved at bctr 0x[0-9A-F]+"\);',
-                fatal_repl, body)
+                r'REX_FATAL\("Jump target (0x[0-9A-F]+) unresolved at bctr 0x[0-9A-F]+"\)\s*;',
+                jump_repl, body)
             body = re.sub(
-                r'REX_FATAL\("Unresolved (?:branch|call) from 0x[0-9A-F]+ to (0x[0-9A-F]+)"\);',
-                fatal_repl, body)
-            # Conditional forms need braces around the tail call.
+                r'REX_FATAL\("Unresolved branch from 0x[0-9A-F]+ to (0x[0-9A-F]+)"\)\s*;',
+                jump_repl, body)
             body = re.sub(
-                r"(if \([^)]*\) )REX_CALL_INDIRECT_FUNC\((0x[0-9A-F]+)\); return;",
-                r"\1{ REX_CALL_INDIRECT_FUNC(\2); return; }", body)
+                r'REX_FATAL\("Unresolved call from 0x[0-9A-F]+ to (0x[0-9A-F]+)"\)\s*;',
+                call_repl, body)
+
+            # Upgrade sites written by the previous version of this fix
+            # (already-patched generated trees): plain call+return and
+            # the unbraced conditional form.
+            def upgrade_sub(m: "re.Match[str]") -> str:
+                nonlocal changed, fixed
+                changed = True
+                fixed += 1
+                return f"[[clang::musttail]] return {m.group(1)}(ctx, base);"
+
+            body = re.sub(r"(?<!musttail\]\] return )(sub_[0-9A-Fa-f]+)\(ctx, base\); return;",
+                          upgrade_sub, body)
+            # Every generated tail branch is `callee(ctx, base); return;`
+            # (usually split across lines): switch cases, shared
+            # epilogues (__restgprlr_*), retry loops. As plain calls
+            # they nest host frames; a retry loop through such sites
+            # (sub_826E1184 -> sub_826E11B0 -> switch -> sub_826E1184)
+            # grows the host stack without bound. musttail makes each
+            # one a sibling call. Semantics are unchanged: the guest
+            # branch does not return to this site either.
+            body = re.sub(
+                r"(?<!musttail\]\] return )(\w+)\(ctx, base\);\n(\t*)return;",
+                lambda m: (upgrade_sub(m) if not m.group(1).startswith("REX_")
+                           else m.group(0)),
+                body)
+            def upgrade_indirect(m: "re.Match[str]") -> str:
+                nonlocal changed, fixed
+                changed = True
+                fixed += 1
+                return f"REX_TAIL_CALL_INDIRECT_FUNC({m.group(1)});"
+
+            body = re.sub(
+                r"REX_CALL_INDIRECT_FUNC\((0x[0-9A-F]+)\); return;",
+                upgrade_indirect, body)
+
+            # Switch defaults: codegen emits __builtin_trap() for jump
+            # table entries it did not turn into cases (e.g. targets
+            # that are separate registered functions). On arm64 that
+            # trap is a brk -> SIGTRAP, which nobody handles: the
+            # process dies instantly with no crash dump (runs #36/#37,
+            # ~2.2 s in, right after CompareBackEnds; reproduced
+            # locally under gdb at sub_826E11B0, switch value 11-13
+            # whose table targets are sub_826E1184/sub_826E11A4). The
+            # guest instruction is bctr and ctx.ctr already holds the
+            # exact table target, so dispatch it as a tail call.
+            def switch_trap_repl(m: "re.Match[str]") -> str:
+                nonlocal changed, fixed
+                changed = True
+                fixed += 1
+                return "REX_TAIL_CALL_INDIRECT_FUNC(ctx.ctr.u32);"
+
+            body = re.sub(
+                r"__builtin_trap\(\); // Switch case out of range",
+                switch_trap_repl, body)
+
+            # Fallthrough into a shared epilogue: sub_826E1184 ends
+            # with two stores and falls through into sub_826E11A4
+            # (li r3,-1; addi r1,r1,160; b __restgprlr_27) in the
+            # guest. Codegen split them and dropped the fallthrough,
+            # so returning from sub_826E1184 left r1 and r27-r31
+            # unrestored and corrupted the caller (locally: heap free
+            # of a code pointer, write fault at guest 0x825EDA35,
+            # right after the switch-default fix let execution reach
+            # it). Restore the fallthrough as a tail call.
+            if body.startswith("DEFINE_REX_FUNC(sub_826E1184) {") and \
+                    "NACHO_FALLTHROUGH_826E11A4" not in body:
+                anchor = "\tctx.r11.s64 = 1;\n"
+                tail = ("\t// NACHO_FALLTHROUGH_826E11A4: guest falls "
+                        "through into the shared epilogue.\n"
+                        "\t[[clang::musttail]] return "
+                        "sub_826E11A4(ctx, base);\n")
+                # Insert before the closing brace of the function,
+                # after the two stores that follow the anchor.
+                idx = body.rfind("\n}\n")
+                if anchor in body and idx > 0:
+                    body = body[:idx] + "\n" + tail + body[idx:]
+                    decls.append("DECLARE_REX_FUNC(sub_826E11A4);")
+                    changed = True
+                    fixed += 1
+
+            # Generic fallthrough repair: ~1.5k generated functions
+            # simply fall off the end because codegen split the
+            # original function at the next registered address and
+            # dropped the guest fallthrough (shared epilogues are the
+            # common case: sub_8266DE90 ends with mr r3,r29 and the
+            # epilogue addi r1,r1,656 / b __restgprlr_14 lives in the
+            # next split piece; returning instead leaked 656 bytes of
+            # guest stack per call and the caller then destructed a
+            # stack object 960 bytes below the real one). If the body
+            # does not end in a return/tail call, execution reaching
+            # the end must continue at the next guest function start,
+            # exactly as the guest would fall through.
+            name_m = re.match(r"DEFINE_REX_FUNC\(sub_([0-9A-Fa-f]+)\) \{", body)
+            if name_m and func_starts and "NACHO_FALLTHROUGH" not in body:
+                addr = int(name_m.group(1), 16)
+                nxt = bisect.bisect_right(func_starts, addr)
+                close = body.find("\n}\n")
+                if nxt < len(func_starts) and close > 0:
+                    inner = body[:close].rstrip()
+                    last = inner.splitlines()[-1].strip() if inner else ""
+                    if not (last.startswith("return")
+                            or "musttail" in last
+                            or last.startswith("REX_TAIL_CALL_INDIRECT_FUNC")):
+                        tail = ("\t// NACHO_FALLTHROUGH: guest falls "
+                                "through to the next split piece.\n"
+                                f"\tREX_TAIL_CALL_INDIRECT_FUNC("
+                                f"0x{func_starts[nxt]:08X});\n")
+                        body = body[:close] + "\n" + tail + body[close:]
+                        changed = True
+                        fixed += 1
+
+            # Conditional forms need braces so the return/tail call is
+            # part of the branch, not an unconditional exit.
+            body = re.sub(
+                r"(if \([^)]*\) )\[\[clang::musttail\]\] return (sub_[0-9A-Fa-f]+\(ctx, base\);)",
+                r"\1{ [[clang::musttail]] return \2 }", body)
+            body = re.sub(
+                r"(if \([^)]*\) )REX_TAIL_CALL_INDIRECT_FUNC\((0x[0-9A-F]+)\);",
+                r"\1{ REX_TAIL_CALL_INDIRECT_FUNC(\2); }", body)
+            body = re.sub(
+                r"(if \([^)]*\) \{ )REX_TAIL_CALL_INDIRECT_FUNC\((0x[0-9A-F]+)\); return; \}",
+                r"\1REX_TAIL_CALL_INDIRECT_FUNC(\2); }", body)
             out.append(body)
         if changed:
             header = "\n".join(sorted(set(decls))) + "\n"
             path.write_text(out[0] + header + "".join(out[1:]))
             print(f"fixed cross-function gotos in {path.name}")
     print(f"cross-function goto fix: {fixed} replaced")
+
+
+def patch_host_stack(sdk: pathlib.Path) -> None:
+    """Bigger host stack for guest threads + sigaltstack per thread.
+
+    The recompiled guest mirrors its call depth on the host stack, and
+    split loop heads turn iterations into nested host calls wherever a
+    tail call is not guaranteed. 16 MiB proved too small (silent death
+    ~2.2 s into loading, runs #36/#37); 64 MiB of virtual stack per
+    guest thread is cheap. The sigaltstack ensures the fault handler
+    can still run (and write the crash dump) if a stack ever does run
+    out, instead of faulting inside the handler and dying silently.
+    """
+    xthread = sdk / "src/system/xthread.cpp"
+    text = xthread.read_text()
+    if "NACHO_HOST_STACK" not in text:
+        if text.count("params.stack_size = 16_MiB;") != 2:
+            raise SystemExit(f"patch anchor not found in {xthread}: stack_size")
+        text = text.replace(
+            "params.stack_size = 16_MiB;",
+            "params.stack_size = 64_MiB;  // NACHO_HOST_STACK (was 16_MiB)")
+        xthread.write_text(text)
+        print(f"patched: {xthread}")
+
+    threading = sdk / "src/core/threading_posix.cpp"
+    text = threading.read_text()
+    if "NACHO_SIGALTSTACK" not in text:
+        anchor = "void* PosixCondition<Thread>::ThreadStartRoutine(void* parameter) {\n"
+        if anchor not in text:
+            raise SystemExit(f"patch anchor not found in {threading}: ThreadStartRoutine")
+        if "#include <cstdlib>" not in text:
+            text = text.replace("#include <signal.h>\n",
+                                "#include <signal.h>\n#include <cstdlib>\n", 1)
+        text = text.replace(anchor, anchor + """  // NACHO_SIGALTSTACK: give the fault handler its own stack so a
+  // host stack overflow still produces a crash dump instead of a
+  // silent double fault. Intentionally leaked per thread.
+  {
+    stack_t alt{};
+    alt.ss_size = 64 * 1024;
+    alt.ss_sp = std::malloc(alt.ss_size);
+    if (alt.ss_sp) {
+      sigaltstack(&alt, nullptr);
+    }
+  }
+""", 1)
+        threading.write_text(text)
+        print(f"patched: {threading}")
+
+    handler = sdk / "src/core/exception_handler_posix.cpp"
+    text = handler.read_text()
+    if "SA_ONSTACK" not in text:
+        old = "signal_handler.sa_flags = SA_SIGINFO;"
+        if old not in text:
+            raise SystemExit(f"patch anchor not found in {handler}: sa_flags")
+        text = text.replace(old, "signal_handler.sa_flags = SA_SIGINFO | SA_ONSTACK;  // NACHO_SIGALTSTACK", 1)
+        handler.write_text(text)
+        print(f"patched: {handler}")
 
 
 def patch_exception_handler(sdk: pathlib.Path) -> None:
@@ -567,6 +813,7 @@ def main() -> int:
     patch_xmemory(sdk)
     patch_xma(sdk)
     patch_exception_handler(sdk)
+    patch_host_stack(sdk)
     fix_generated_gotos(pathlib.Path.cwd())
     print("Nacho ReXGlue patches applied")
     return 0

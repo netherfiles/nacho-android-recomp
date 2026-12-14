@@ -19,6 +19,7 @@
 #include <unwind.h>
 
 #include <atomic>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -123,12 +124,26 @@ void CrashHandler(int sig) {
   ::raise(sig);
 }
 
+// Give the crash handler its own stack on this thread, so even a host
+// stack overflow (the runs #36/#37 silent death) still writes a dump
+// instead of double-faulting inside the handler. Guest threads get
+// theirs from the SDK patch (NACHO_SIGALTSTACK in threading_posix.cpp).
+void InstallAltStack() {
+  stack_t alt{};
+  alt.ss_size = 64 * 1024;
+  alt.ss_sp = std::malloc(alt.ss_size);
+  if (alt.ss_sp) {
+    ::sigaltstack(&alt, nullptr);
+  }
+}
+
 void InstallCrashHandler() {
+  InstallAltStack();
   struct sigaction action {};
   action.sa_handler = CrashHandler;
-  action.sa_flags = SA_RESETHAND;
+  action.sa_flags = SA_RESETHAND | SA_ONSTACK;
   sigemptyset(&action.sa_mask);
-  for (const int sig : {SIGSEGV, SIGABRT, SIGILL, SIGFPE, SIGBUS}) {
+  for (const int sig : {SIGSEGV, SIGABRT, SIGILL, SIGFPE, SIGBUS, SIGTRAP}) {
     ::sigaction(sig, &action, nullptr);
   }
 }
@@ -137,11 +152,12 @@ void InstallCrashHandler() {
 // JNI_OnLoad, replacing ours. Reclaim the signals it does not own, and
 // leave an atexit marker so a clean exit is distinguishable from a kill.
 void InstallLateDiagnostics() {
+  InstallAltStack();
   struct sigaction action {};
   action.sa_handler = CrashHandler;
-  action.sa_flags = SA_RESETHAND;
+  action.sa_flags = SA_RESETHAND | SA_ONSTACK;
   sigemptyset(&action.sa_mask);
-  for (const int sig : {SIGABRT, SIGFPE, SIGBUS, SIGTERM}) {
+  for (const int sig : {SIGABRT, SIGFPE, SIGBUS, SIGTERM, SIGTRAP}) {
     ::sigaction(sig, &action, nullptr);
   }
   std::atexit([]() {
