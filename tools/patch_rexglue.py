@@ -459,7 +459,27 @@ def fix_generated_gotos(root: pathlib.Path) -> None:
                 decls.append(f"DECLARE_REX_FUNC(sub_{label[4:]});")
                 return f"sub_{label[4:]}(ctx, base); return;"
 
-            out.append(re.sub(r"goto (loc_[0-9A-Fa-f]+);", repl, body))
+            body = re.sub(r"goto (loc_[0-9A-Fa-f]+);", repl, body)
+            # Unresolved jump/branch/call sites whose target is a
+            # registered function: dispatch indirectly as a tail call
+            # instead of aborting.
+            def fatal_repl(m: "re.Match[str]") -> str:
+                nonlocal changed, fixed
+                changed = True
+                fixed += 1
+                return f"REX_CALL_INDIRECT_FUNC({m.group(1)}); return;"
+
+            body = re.sub(
+                r'REX_FATAL\("Jump target (0x[0-9A-F]+) unresolved at bctr 0x[0-9A-F]+"\);',
+                fatal_repl, body)
+            body = re.sub(
+                r'REX_FATAL\("Unresolved (?:branch|call) from 0x[0-9A-F]+ to (0x[0-9A-F]+)"\);',
+                fatal_repl, body)
+            # Conditional forms need braces around the tail call.
+            body = re.sub(
+                r"(if \([^)]*\) )REX_CALL_INDIRECT_FUNC\((0x[0-9A-F]+)\); return;",
+                r"\1{ REX_CALL_INDIRECT_FUNC(\2); return; }", body)
+            out.append(body)
         if changed:
             header = "\n".join(sorted(set(decls))) + "\n"
             path.write_text(out[0] + header + "".join(out[1:]))
