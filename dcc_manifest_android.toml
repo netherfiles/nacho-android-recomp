@@ -28,3 +28,13 @@ labels = [
 # function at guest address 0x82772BD0".
 [entrypoint.functions."0x82772BD0"]
 name = "sub_82772BD0"
+
+# 0x8226F198 e chamado indiretamente (registro Lua), mas cai dentro dos
+# blocos escaneados de sub_8226F178 e o codegen o descartava como overlap.
+# Declarar a fronteira de 0x20 forca as duas entradas a existirem.
+[entrypoint.functions."0x8226F178"]
+name = "sub_8226F178"
+size = 0x20
+
+[entrypoint.functions."0x8226F198"]
+name = "sub_8226F198"
