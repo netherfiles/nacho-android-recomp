@@ -34,7 +34,3296 @@ name = "sub_82772BD0"
 # Declarar a fronteira de 0x20 forca as duas entradas a existirem.
 [entrypoint.functions."0x8226F178"]
 name = "sub_8226F178"
-size = 0x20
+size = 0x10
 
 [entrypoint.functions."0x8226F198"]
 name = "sub_8226F198"
+
+# Varredura completa do XEX (2026-12-14): alvos de ponteiro em .rdata/.data
+# e enderecos de funcao materializados via lis/addi que a analise do
+# ReXGlue 0.10 nao registrava. Gerado por scan local + codegen validado.
+
+[entrypoint.functions."0x821A80EC"]
+name = "sub_821A80EC"
+
+[entrypoint.functions."0x821A9418"]
+name = "sub_821A9418"
+
+[entrypoint.functions."0x821A9428"]
+name = "sub_821A9428"
+
+[entrypoint.functions."0x821A9438"]
+name = "sub_821A9438"
+
+[entrypoint.functions."0x821A9448"]
+name = "sub_821A9448"
+
+[entrypoint.functions."0x821A9458"]
+name = "sub_821A9458"
+
+[entrypoint.functions."0x821A9468"]
+name = "sub_821A9468"
+
+[entrypoint.functions."0x821A9478"]
+name = "sub_821A9478"
+
+[entrypoint.functions."0x821A9488"]
+name = "sub_821A9488"
+
+[entrypoint.functions."0x821A9498"]
+name = "sub_821A9498"
+
+[entrypoint.functions."0x821A94A8"]
+name = "sub_821A94A8"
+
+[entrypoint.functions."0x821A94B8"]
+name = "sub_821A94B8"
+
+[entrypoint.functions."0x821A94C8"]
+name = "sub_821A94C8"
+
+[entrypoint.functions."0x821A94D8"]
+name = "sub_821A94D8"
+
+[entrypoint.functions."0x821A94E8"]
+name = "sub_821A94E8"
+
+[entrypoint.functions."0x821A94F8"]
+name = "sub_821A94F8"
+
+[entrypoint.functions."0x821A9508"]
+name = "sub_821A9508"
+
+[entrypoint.functions."0x821A9518"]
+name = "sub_821A9518"
+
+[entrypoint.functions."0x821A9528"]
+name = "sub_821A9528"
+
+[entrypoint.functions."0x821A9538"]
+name = "sub_821A9538"
+
+[entrypoint.functions."0x821A9548"]
+name = "sub_821A9548"
+
+[entrypoint.functions."0x821A9568"]
+name = "sub_821A9568"
+
+[entrypoint.functions."0x821A9578"]
+name = "sub_821A9578"
+
+[entrypoint.functions."0x821A9588"]
+name = "sub_821A9588"
+
+[entrypoint.functions."0x821A9598"]
+name = "sub_821A9598"
+
+[entrypoint.functions."0x821A95A8"]
+name = "sub_821A95A8"
+
+[entrypoint.functions."0x821A95B8"]
+name = "sub_821A95B8"
+
+[entrypoint.functions."0x821A95C8"]
+name = "sub_821A95C8"
+
+[entrypoint.functions."0x821A95D8"]
+name = "sub_821A95D8"
+
+[entrypoint.functions."0x821A95E8"]
+name = "sub_821A95E8"
+
+[entrypoint.functions."0x821A95F8"]
+name = "sub_821A95F8"
+
+[entrypoint.functions."0x821A9608"]
+name = "sub_821A9608"
+
+[entrypoint.functions."0x821A9618"]
+name = "sub_821A9618"
+
+[entrypoint.functions."0x821A9628"]
+name = "sub_821A9628"
+
+[entrypoint.functions."0x821A9638"]
+name = "sub_821A9638"
+
+[entrypoint.functions."0x821A9FA0"]
+name = "sub_821A9FA0"
+
+[entrypoint.functions."0x821AA258"]
+name = "sub_821AA258"
+
+[entrypoint.functions."0x821AA4C4"]
+name = "sub_821AA4C4"
+
+[entrypoint.functions."0x821AA698"]
+name = "sub_821AA698"
+
+[entrypoint.functions."0x821AAFE4"]
+name = "sub_821AAFE4"
+
+[entrypoint.functions."0x821B0630"]
+name = "sub_821B0630"
+
+[entrypoint.functions."0x821B0670"]
+name = "sub_821B0670"
+
+[entrypoint.functions."0x821B0690"]
+name = "sub_821B0690"
+
+[entrypoint.functions."0x821B0B3C"]
+name = "sub_821B0B3C"
+
+[entrypoint.functions."0x821B9960"]
+name = "sub_821B9960"
+
+[entrypoint.functions."0x821B9970"]
+name = "sub_821B9970"
+
+[entrypoint.functions."0x821B9980"]
+name = "sub_821B9980"
+
+[entrypoint.functions."0x821B9990"]
+name = "sub_821B9990"
+
+[entrypoint.functions."0x821BA1F8"]
+name = "sub_821BA1F8"
+
+[entrypoint.functions."0x821BB800"]
+name = "sub_821BB800"
+
+[entrypoint.functions."0x821BB810"]
+name = "sub_821BB810"
+
+[entrypoint.functions."0x821BB820"]
+name = "sub_821BB820"
+
+[entrypoint.functions."0x821BB830"]
+name = "sub_821BB830"
+
+[entrypoint.functions."0x821BB840"]
+name = "sub_821BB840"
+
+[entrypoint.functions."0x821BB850"]
+name = "sub_821BB850"
+
+[entrypoint.functions."0x821BB860"]
+name = "sub_821BB860"
+
+[entrypoint.functions."0x821BB870"]
+name = "sub_821BB870"
+
+[entrypoint.functions."0x821BB880"]
+name = "sub_821BB880"
+
+[entrypoint.functions."0x821BB890"]
+name = "sub_821BB890"
+
+[entrypoint.functions."0x821BB8A0"]
+name = "sub_821BB8A0"
+
+[entrypoint.functions."0x821BB8B0"]
+name = "sub_821BB8B0"
+
+[entrypoint.functions."0x821BB8C0"]
+name = "sub_821BB8C0"
+
+[entrypoint.functions."0x821BB8D0"]
+name = "sub_821BB8D0"
+
+[entrypoint.functions."0x821BB8E0"]
+name = "sub_821BB8E0"
+
+[entrypoint.functions."0x821BB8F0"]
+name = "sub_821BB8F0"
+
+[entrypoint.functions."0x821BB900"]
+name = "sub_821BB900"
+
+[entrypoint.functions."0x821BB910"]
+name = "sub_821BB910"
+
+[entrypoint.functions."0x821BB920"]
+name = "sub_821BB920"
+
+[entrypoint.functions."0x821BB930"]
+name = "sub_821BB930"
+
+[entrypoint.functions."0x821BB940"]
+name = "sub_821BB940"
+
+[entrypoint.functions."0x821BB950"]
+name = "sub_821BB950"
+
+[entrypoint.functions."0x821BB960"]
+name = "sub_821BB960"
+
+[entrypoint.functions."0x821BB970"]
+name = "sub_821BB970"
+
+[entrypoint.functions."0x821BB980"]
+name = "sub_821BB980"
+
+[entrypoint.functions."0x821BB990"]
+name = "sub_821BB990"
+
+[entrypoint.functions."0x821BB9A0"]
+name = "sub_821BB9A0"
+
+[entrypoint.functions."0x821BB9B0"]
+name = "sub_821BB9B0"
+
+[entrypoint.functions."0x821BB9C0"]
+name = "sub_821BB9C0"
+
+[entrypoint.functions."0x821C0628"]
+name = "sub_821C0628"
+
+[entrypoint.functions."0x821C0668"]
+name = "sub_821C0668"
+
+[entrypoint.functions."0x821C0698"]
+name = "sub_821C0698"
+
+[entrypoint.functions."0x821D0628"]
+name = "sub_821D0628"
+
+[entrypoint.functions."0x821D0668"]
+name = "sub_821D0668"
+
+[entrypoint.functions."0x821D0698"]
+name = "sub_821D0698"
+
+[entrypoint.functions."0x821F0070"]
+name = "sub_821F0070"
+
+[entrypoint.functions."0x821F0080"]
+name = "sub_821F0080"
+
+[entrypoint.functions."0x821F0090"]
+name = "sub_821F0090"
+
+[entrypoint.functions."0x821F00A0"]
+name = "sub_821F00A0"
+
+[entrypoint.functions."0x821F00B0"]
+name = "sub_821F00B0"
+
+[entrypoint.functions."0x821F00C0"]
+name = "sub_821F00C0"
+
+[entrypoint.functions."0x821F00D0"]
+name = "sub_821F00D0"
+
+[entrypoint.functions."0x821F00E0"]
+name = "sub_821F00E0"
+
+[entrypoint.functions."0x821F00F0"]
+name = "sub_821F00F0"
+
+[entrypoint.functions."0x821F0100"]
+name = "sub_821F0100"
+
+[entrypoint.functions."0x821F0110"]
+name = "sub_821F0110"
+
+[entrypoint.functions."0x821F0120"]
+name = "sub_821F0120"
+
+[entrypoint.functions."0x821F0130"]
+name = "sub_821F0130"
+
+[entrypoint.functions."0x821F0140"]
+name = "sub_821F0140"
+
+[entrypoint.functions."0x821F0150"]
+name = "sub_821F0150"
+
+[entrypoint.functions."0x821F0908"]
+name = "sub_821F0908"
+
+[entrypoint.functions."0x821F6CA0"]
+name = "sub_821F6CA0"
+
+[entrypoint.functions."0x821FC6B4"]
+name = "sub_821FC6B4"
+
+[entrypoint.functions."0x82202E38"]
+name = "sub_82202E38"
+
+[entrypoint.functions."0x82202E58"]
+name = "sub_82202E58"
+
+[entrypoint.functions."0x82202E88"]
+name = "sub_82202E88"
+
+[entrypoint.functions."0x82202E98"]
+name = "sub_82202E98"
+
+[entrypoint.functions."0x82202EA8"]
+name = "sub_82202EA8"
+
+[entrypoint.functions."0x82202EB8"]
+name = "sub_82202EB8"
+
+[entrypoint.functions."0x82202ED8"]
+name = "sub_82202ED8"
+
+[entrypoint.functions."0x82202EF8"]
+name = "sub_82202EF8"
+
+[entrypoint.functions."0x82202F18"]
+name = "sub_82202F18"
+
+[entrypoint.functions."0x82202F38"]
+name = "sub_82202F38"
+
+[entrypoint.functions."0x82202F48"]
+name = "sub_82202F48"
+
+[entrypoint.functions."0x82202F58"]
+name = "sub_82202F58"
+
+[entrypoint.functions."0x82202F68"]
+name = "sub_82202F68"
+
+[entrypoint.functions."0x82202F88"]
+name = "sub_82202F88"
+
+[entrypoint.functions."0x82202FE8"]
+name = "sub_82202FE8"
+
+[entrypoint.functions."0x82202FF8"]
+name = "sub_82202FF8"
+
+[entrypoint.functions."0x82203008"]
+name = "sub_82203008"
+
+[entrypoint.functions."0x82203018"]
+name = "sub_82203018"
+
+[entrypoint.functions."0x822030A0"]
+name = "sub_822030A0"
+
+[entrypoint.functions."0x822030B0"]
+name = "sub_822030B0"
+
+[entrypoint.functions."0x822030C0"]
+name = "sub_822030C0"
+
+[entrypoint.functions."0x8220BA58"]
+name = "sub_8220BA58"
+
+[entrypoint.functions."0x8220BA68"]
+name = "sub_8220BA68"
+
+[entrypoint.functions."0x8220BA78"]
+name = "sub_8220BA78"
+
+[entrypoint.functions."0x8220BA88"]
+name = "sub_8220BA88"
+
+[entrypoint.functions."0x8220BA98"]
+name = "sub_8220BA98"
+
+[entrypoint.functions."0x8220BAA8"]
+name = "sub_8220BAA8"
+
+[entrypoint.functions."0x8220BAB8"]
+name = "sub_8220BAB8"
+
+[entrypoint.functions."0x8220BAC8"]
+name = "sub_8220BAC8"
+
+[entrypoint.functions."0x8220BAD8"]
+name = "sub_8220BAD8"
+
+[entrypoint.functions."0x8220BB00"]
+name = "sub_8220BB00"
+
+[entrypoint.functions."0x8220BB10"]
+name = "sub_8220BB10"
+
+[entrypoint.functions."0x8220BB20"]
+name = "sub_8220BB20"
+
+[entrypoint.functions."0x8220BB30"]
+name = "sub_8220BB30"
+
+[entrypoint.functions."0x8220BB40"]
+name = "sub_8220BB40"
+
+[entrypoint.functions."0x8220BB50"]
+name = "sub_8220BB50"
+
+[entrypoint.functions."0x8220BB60"]
+name = "sub_8220BB60"
+
+[entrypoint.functions."0x8220BB70"]
+name = "sub_8220BB70"
+
+[entrypoint.functions."0x8220BB80"]
+name = "sub_8220BB80"
+
+[entrypoint.functions."0x8220BB90"]
+name = "sub_8220BB90"
+
+[entrypoint.functions."0x82210628"]
+name = "sub_82210628"
+
+[entrypoint.functions."0x82210668"]
+name = "sub_82210668"
+
+[entrypoint.functions."0x82210698"]
+name = "sub_82210698"
+
+[entrypoint.functions."0x822138B0"]
+name = "sub_822138B0"
+
+[entrypoint.functions."0x82214180"]
+name = "sub_82214180"
+
+[entrypoint.functions."0x822312F8"]
+name = "sub_822312F8"
+
+[entrypoint.functions."0x82231318"]
+name = "sub_82231318"
+
+[entrypoint.functions."0x82237C40"]
+name = "sub_82237C40"
+
+[entrypoint.functions."0x82238230"]
+name = "sub_82238230"
+
+[entrypoint.functions."0x8223864C"]
+name = "sub_8223864C"
+
+[entrypoint.functions."0x82238D14"]
+name = "sub_82238D14"
+
+[entrypoint.functions."0x82239820"]
+name = "sub_82239820"
+
+[entrypoint.functions."0x82244C30"]
+name = "sub_82244C30"
+
+[entrypoint.functions."0x8224612C"]
+name = "sub_8224612C"
+
+[entrypoint.functions."0x822506E8"]
+name = "sub_822506E8"
+
+[entrypoint.functions."0x82250728"]
+name = "sub_82250728"
+
+[entrypoint.functions."0x822511CC"]
+name = "sub_822511CC"
+
+[entrypoint.functions."0x8225AB3C"]
+name = "sub_8225AB3C"
+
+[entrypoint.functions."0x8225AE60"]
+name = "sub_8225AE60"
+
+[entrypoint.functions."0x8225B640"]
+name = "sub_8225B640"
+
+[entrypoint.functions."0x8225BEC0"]
+name = "sub_8225BEC0"
+
+[entrypoint.functions."0x8225C4B4"]
+name = "sub_8225C4B4"
+
+[entrypoint.functions."0x8225C6F0"]
+name = "sub_8225C6F0"
+
+[entrypoint.functions."0x8225CC64"]
+name = "sub_8225CC64"
+
+[entrypoint.functions."0x8225D9A8"]
+name = "sub_8225D9A8"
+
+[entrypoint.functions."0x8225E568"]
+name = "sub_8225E568"
+
+[entrypoint.functions."0x8225ED28"]
+name = "sub_8225ED28"
+
+[entrypoint.functions."0x82262BC8"]
+name = "sub_82262BC8"
+
+[entrypoint.functions."0x82262BD8"]
+name = "sub_82262BD8"
+
+[entrypoint.functions."0x82262BE8"]
+name = "sub_82262BE8"
+
+[entrypoint.functions."0x82262C08"]
+name = "sub_82262C08"
+
+[entrypoint.functions."0x82262C18"]
+name = "sub_82262C18"
+
+[entrypoint.functions."0x82263E40"]
+name = "sub_82263E40"
+
+[entrypoint.functions."0x82264700"]
+name = "sub_82264700"
+
+[entrypoint.functions."0x82264EE8"]
+name = "sub_82264EE8"
+
+[entrypoint.functions."0x822657F8"]
+name = "sub_822657F8"
+
+[entrypoint.functions."0x822660B0"]
+name = "sub_822660B0"
+
+[entrypoint.functions."0x822682FC"]
+name = "sub_822682FC"
+
+[entrypoint.functions."0x8226857C"]
+name = "sub_8226857C"
+
+[entrypoint.functions."0x8226C46C"]
+name = "sub_8226C46C"
+
+[entrypoint.functions."0x8226EF78"]
+name = "sub_8226EF78"
+
+[entrypoint.functions."0x8226EF88"]
+name = "sub_8226EF88"
+
+[entrypoint.functions."0x8226EF98"]
+name = "sub_8226EF98"
+
+[entrypoint.functions."0x8226EFA8"]
+name = "sub_8226EFA8"
+
+[entrypoint.functions."0x8226EFB8"]
+name = "sub_8226EFB8"
+
+[entrypoint.functions."0x8226EFC8"]
+name = "sub_8226EFC8"
+
+[entrypoint.functions."0x8226EFD8"]
+name = "sub_8226EFD8"
+
+[entrypoint.functions."0x8226EFE8"]
+name = "sub_8226EFE8"
+
+[entrypoint.functions."0x8226EFF8"]
+name = "sub_8226EFF8"
+
+[entrypoint.functions."0x8226F008"]
+name = "sub_8226F008"
+
+[entrypoint.functions."0x8226F018"]
+name = "sub_8226F018"
+
+[entrypoint.functions."0x8226F028"]
+name = "sub_8226F028"
+
+[entrypoint.functions."0x8226F038"]
+name = "sub_8226F038"
+
+[entrypoint.functions."0x8226F048"]
+name = "sub_8226F048"
+
+[entrypoint.functions."0x8226F058"]
+name = "sub_8226F058"
+
+[entrypoint.functions."0x8226F068"]
+name = "sub_8226F068"
+
+[entrypoint.functions."0x8226F078"]
+name = "sub_8226F078"
+
+[entrypoint.functions."0x8226F088"]
+name = "sub_8226F088"
+
+[entrypoint.functions."0x8226F098"]
+name = "sub_8226F098"
+
+[entrypoint.functions."0x8226F0A8"]
+name = "sub_8226F0A8"
+
+[entrypoint.functions."0x8226F0B8"]
+name = "sub_8226F0B8"
+
+[entrypoint.functions."0x8226F0C8"]
+name = "sub_8226F0C8"
+
+[entrypoint.functions."0x8226F0D8"]
+name = "sub_8226F0D8"
+
+[entrypoint.functions."0x8226F0F8"]
+name = "sub_8226F0F8"
+
+[entrypoint.functions."0x8226F108"]
+name = "sub_8226F108"
+
+[entrypoint.functions."0x8226F118"]
+name = "sub_8226F118"
+
+[entrypoint.functions."0x8226F128"]
+name = "sub_8226F128"
+
+[entrypoint.functions."0x8226F138"]
+name = "sub_8226F138"
+
+[entrypoint.functions."0x8226F148"]
+name = "sub_8226F148"
+
+[entrypoint.functions."0x8226F158"]
+name = "sub_8226F158"
+
+[entrypoint.functions."0x8226F168"]
+name = "sub_8226F168"
+
+[entrypoint.functions."0x8226F188"]
+name = "sub_8226F188"
+
+[entrypoint.functions."0x8226F1A8"]
+name = "sub_8226F1A8"
+
+[entrypoint.functions."0x8226F1C8"]
+name = "sub_8226F1C8"
+
+[entrypoint.functions."0x8226F1E8"]
+name = "sub_8226F1E8"
+
+[entrypoint.functions."0x8226F208"]
+name = "sub_8226F208"
+
+[entrypoint.functions."0x8226F228"]
+name = "sub_8226F228"
+
+[entrypoint.functions."0x8226F248"]
+name = "sub_8226F248"
+
+[entrypoint.functions."0x8226F268"]
+name = "sub_8226F268"
+
+[entrypoint.functions."0x8226F288"]
+name = "sub_8226F288"
+
+[entrypoint.functions."0x8226F298"]
+name = "sub_8226F298"
+
+[entrypoint.functions."0x8226F2A8"]
+name = "sub_8226F2A8"
+
+[entrypoint.functions."0x8226F2B8"]
+name = "sub_8226F2B8"
+
+[entrypoint.functions."0x8226F2C8"]
+name = "sub_8226F2C8"
+
+[entrypoint.functions."0x8226F83C"]
+name = "sub_8226F83C"
+
+[entrypoint.functions."0x82270630"]
+name = "sub_82270630"
+
+[entrypoint.functions."0x82270670"]
+name = "sub_82270670"
+
+[entrypoint.functions."0x82270690"]
+name = "sub_82270690"
+
+[entrypoint.functions."0x82276198"]
+name = "sub_82276198"
+
+[entrypoint.functions."0x822761C8"]
+name = "sub_822761C8"
+
+[entrypoint.functions."0x822761D8"]
+name = "sub_822761D8"
+
+[entrypoint.functions."0x822761E8"]
+name = "sub_822761E8"
+
+[entrypoint.functions."0x822761F8"]
+name = "sub_822761F8"
+
+[entrypoint.functions."0x82276218"]
+name = "sub_82276218"
+
+[entrypoint.functions."0x82276238"]
+name = "sub_82276238"
+
+[entrypoint.functions."0x82276248"]
+name = "sub_82276248"
+
+[entrypoint.functions."0x82276258"]
+name = "sub_82276258"
+
+[entrypoint.functions."0x82276268"]
+name = "sub_82276268"
+
+[entrypoint.functions."0x82276278"]
+name = "sub_82276278"
+
+[entrypoint.functions."0x82276298"]
+name = "sub_82276298"
+
+[entrypoint.functions."0x822762A8"]
+name = "sub_822762A8"
+
+[entrypoint.functions."0x822ACBF8"]
+name = "sub_822ACBF8"
+
+[entrypoint.functions."0x822ACE14"]
+name = "sub_822ACE14"
+
+[entrypoint.functions."0x822AD23C"]
+name = "sub_822AD23C"
+
+[entrypoint.functions."0x822ADA00"]
+name = "sub_822ADA00"
+
+[entrypoint.functions."0x822AFFE0"]
+name = "sub_822AFFE0"
+
+[entrypoint.functions."0x822B040C"]
+name = "sub_822B040C"
+
+[entrypoint.functions."0x822B0F00"]
+name = "sub_822B0F00"
+
+[entrypoint.functions."0x822C4328"]
+name = "sub_822C4328"
+
+[entrypoint.functions."0x822F0628"]
+name = "sub_822F0628"
+
+[entrypoint.functions."0x822F0668"]
+name = "sub_822F0668"
+
+[entrypoint.functions."0x822F0698"]
+name = "sub_822F0698"
+
+[entrypoint.functions."0x822F74A8"]
+name = "sub_822F74A8"
+
+[entrypoint.functions."0x822F7668"]
+name = "sub_822F7668"
+
+[entrypoint.functions."0x822F7C94"]
+name = "sub_822F7C94"
+
+[entrypoint.functions."0x82316044"]
+name = "sub_82316044"
+
+[entrypoint.functions."0x82320630"]
+name = "sub_82320630"
+
+[entrypoint.functions."0x82320670"]
+name = "sub_82320670"
+
+[entrypoint.functions."0x82320690"]
+name = "sub_82320690"
+
+[entrypoint.functions."0x82321B40"]
+name = "sub_82321B40"
+
+[entrypoint.functions."0x82329614"]
+name = "sub_82329614"
+
+[entrypoint.functions."0x8232A34C"]
+name = "sub_8232A34C"
+
+[entrypoint.functions."0x8232C614"]
+name = "sub_8232C614"
+
+[entrypoint.functions."0x8232E070"]
+name = "sub_8232E070"
+
+[entrypoint.functions."0x8233507C"]
+name = "sub_8233507C"
+
+[entrypoint.functions."0x823351B4"]
+name = "sub_823351B4"
+
+[entrypoint.functions."0x82335244"]
+name = "sub_82335244"
+
+[entrypoint.functions."0x823352D4"]
+name = "sub_823352D4"
+
+[entrypoint.functions."0x82335364"]
+name = "sub_82335364"
+
+[entrypoint.functions."0x823353F4"]
+name = "sub_823353F4"
+
+[entrypoint.functions."0x8233548C"]
+name = "sub_8233548C"
+
+[entrypoint.functions."0x823355AC"]
+name = "sub_823355AC"
+
+[entrypoint.functions."0x823356D0"]
+name = "sub_823356D0"
+
+[entrypoint.functions."0x82335938"]
+name = "sub_82335938"
+
+[entrypoint.functions."0x82335BD0"]
+name = "sub_82335BD0"
+
+[entrypoint.functions."0x82335D90"]
+name = "sub_82335D90"
+
+[entrypoint.functions."0x823363B0"]
+name = "sub_823363B0"
+
+[entrypoint.functions."0x82336948"]
+name = "sub_82336948"
+
+[entrypoint.functions."0x8233706C"]
+name = "sub_8233706C"
+
+[entrypoint.functions."0x823370B0"]
+name = "sub_823370B0"
+
+[entrypoint.functions."0x823376D0"]
+name = "sub_823376D0"
+
+[entrypoint.functions."0x82337D78"]
+name = "sub_82337D78"
+
+[entrypoint.functions."0x823381D0"]
+name = "sub_823381D0"
+
+[entrypoint.functions."0x823387F8"]
+name = "sub_823387F8"
+
+[entrypoint.functions."0x82338FF0"]
+name = "sub_82338FF0"
+
+[entrypoint.functions."0x82339660"]
+name = "sub_82339660"
+
+[entrypoint.functions."0x82339D98"]
+name = "sub_82339D98"
+
+[entrypoint.functions."0x8233A5B8"]
+name = "sub_8233A5B8"
+
+[entrypoint.functions."0x8233AB20"]
+name = "sub_8233AB20"
+
+[entrypoint.functions."0x8233B0E8"]
+name = "sub_8233B0E8"
+
+[entrypoint.functions."0x8233B6EC"]
+name = "sub_8233B6EC"
+
+[entrypoint.functions."0x8233BF18"]
+name = "sub_8233BF18"
+
+[entrypoint.functions."0x8233C070"]
+name = "sub_8233C070"
+
+[entrypoint.functions."0x8233C260"]
+name = "sub_8233C260"
+
+[entrypoint.functions."0x8233C358"]
+name = "sub_8233C358"
+
+[entrypoint.functions."0x8233C7B0"]
+name = "sub_8233C7B0"
+
+[entrypoint.functions."0x8233CB68"]
+name = "sub_8233CB68"
+
+[entrypoint.functions."0x8234905C"]
+name = "sub_8234905C"
+
+[entrypoint.functions."0x823499BC"]
+name = "sub_823499BC"
+
+[entrypoint.functions."0x8234B018"]
+name = "sub_8234B018"
+
+[entrypoint.functions."0x8234BBE4"]
+name = "sub_8234BBE4"
+
+[entrypoint.functions."0x8234DC28"]
+name = "sub_8234DC28"
+
+[entrypoint.functions."0x8234E878"]
+name = "sub_8234E878"
+
+[entrypoint.functions."0x8234FED8"]
+name = "sub_8234FED8"
+
+[entrypoint.functions."0x82350838"]
+name = "sub_82350838"
+
+[entrypoint.functions."0x82351198"]
+name = "sub_82351198"
+
+[entrypoint.functions."0x82351AFC"]
+name = "sub_82351AFC"
+
+[entrypoint.functions."0x8235245C"]
+name = "sub_8235245C"
+
+[entrypoint.functions."0x82352DBC"]
+name = "sub_82352DBC"
+
+[entrypoint.functions."0x82353720"]
+name = "sub_82353720"
+
+[entrypoint.functions."0x82354080"]
+name = "sub_82354080"
+
+[entrypoint.functions."0x823549E0"]
+name = "sub_823549E0"
+
+[entrypoint.functions."0x82355344"]
+name = "sub_82355344"
+
+[entrypoint.functions."0x82355CA4"]
+name = "sub_82355CA4"
+
+[entrypoint.functions."0x82356604"]
+name = "sub_82356604"
+
+[entrypoint.functions."0x82356F68"]
+name = "sub_82356F68"
+
+[entrypoint.functions."0x823578C8"]
+name = "sub_823578C8"
+
+[entrypoint.functions."0x82358228"]
+name = "sub_82358228"
+
+[entrypoint.functions."0x82358B88"]
+name = "sub_82358B88"
+
+[entrypoint.functions."0x82359580"]
+name = "sub_82359580"
+
+[entrypoint.functions."0x8235A138"]
+name = "sub_8235A138"
+
+[entrypoint.functions."0x8235ACF0"]
+name = "sub_8235ACF0"
+
+[entrypoint.functions."0x8235B8AC"]
+name = "sub_8235B8AC"
+
+[entrypoint.functions."0x8235C464"]
+name = "sub_8235C464"
+
+[entrypoint.functions."0x8235D01C"]
+name = "sub_8235D01C"
+
+[entrypoint.functions."0x8235DBD8"]
+name = "sub_8235DBD8"
+
+[entrypoint.functions."0x8235E790"]
+name = "sub_8235E790"
+
+[entrypoint.functions."0x8235F348"]
+name = "sub_8235F348"
+
+[entrypoint.functions."0x8235FF04"]
+name = "sub_8235FF04"
+
+[entrypoint.functions."0x82360ABC"]
+name = "sub_82360ABC"
+
+[entrypoint.functions."0x82361674"]
+name = "sub_82361674"
+
+[entrypoint.functions."0x82362230"]
+name = "sub_82362230"
+
+[entrypoint.functions."0x82362DE8"]
+name = "sub_82362DE8"
+
+[entrypoint.functions."0x823639A0"]
+name = "sub_823639A0"
+
+[entrypoint.functions."0x8236455C"]
+name = "sub_8236455C"
+
+[entrypoint.functions."0x82365114"]
+name = "sub_82365114"
+
+[entrypoint.functions."0x82365CCC"]
+name = "sub_82365CCC"
+
+[entrypoint.functions."0x82366E8C"]
+name = "sub_82366E8C"
+
+[entrypoint.functions."0x8236B41C"]
+name = "sub_8236B41C"
+
+[entrypoint.functions."0x8236FABC"]
+name = "sub_8236FABC"
+
+[entrypoint.functions."0x823706A4"]
+name = "sub_823706A4"
+
+[entrypoint.functions."0x823713F0"]
+name = "sub_823713F0"
+
+[entrypoint.functions."0x82372018"]
+name = "sub_82372018"
+
+[entrypoint.functions."0x82372BD8"]
+name = "sub_82372BD8"
+
+[entrypoint.functions."0x82373790"]
+name = "sub_82373790"
+
+[entrypoint.functions."0x8237434C"]
+name = "sub_8237434C"
+
+[entrypoint.functions."0x82375044"]
+name = "sub_82375044"
+
+[entrypoint.functions."0x82375C00"]
+name = "sub_82375C00"
+
+[entrypoint.functions."0x823767BC"]
+name = "sub_823767BC"
+
+[entrypoint.functions."0x823773F0"]
+name = "sub_823773F0"
+
+[entrypoint.functions."0x82377FAC"]
+name = "sub_82377FAC"
+
+[entrypoint.functions."0x82378BE0"]
+name = "sub_82378BE0"
+
+[entrypoint.functions."0x8237979C"]
+name = "sub_8237979C"
+
+[entrypoint.functions."0x8237A680"]
+name = "sub_8237A680"
+
+[entrypoint.functions."0x8237B018"]
+name = "sub_8237B018"
+
+[entrypoint.functions."0x8237B9E8"]
+name = "sub_8237B9E8"
+
+[entrypoint.functions."0x8237EB54"]
+name = "sub_8237EB54"
+
+[entrypoint.functions."0x8237F4B4"]
+name = "sub_8237F4B4"
+
+[entrypoint.functions."0x8237FE14"]
+name = "sub_8237FE14"
+
+[entrypoint.functions."0x82380AEC"]
+name = "sub_82380AEC"
+
+[entrypoint.functions."0x82384788"]
+name = "sub_82384788"
+
+[entrypoint.functions."0x82384798"]
+name = "sub_82384798"
+
+[entrypoint.functions."0x823847A8"]
+name = "sub_823847A8"
+
+[entrypoint.functions."0x823847B8"]
+name = "sub_823847B8"
+
+[entrypoint.functions."0x823847C8"]
+name = "sub_823847C8"
+
+[entrypoint.functions."0x823847D8"]
+name = "sub_823847D8"
+
+[entrypoint.functions."0x823847F8"]
+name = "sub_823847F8"
+
+[entrypoint.functions."0x823A8140"]
+name = "sub_823A8140"
+
+[entrypoint.functions."0x823A986C"]
+name = "sub_823A986C"
+
+[entrypoint.functions."0x823B0008"]
+name = "sub_823B0008"
+
+[entrypoint.functions."0x823B9E34"]
+name = "sub_823B9E34"
+
+[entrypoint.functions."0x823BA424"]
+name = "sub_823BA424"
+
+[entrypoint.functions."0x823BAA5C"]
+name = "sub_823BAA5C"
+
+[entrypoint.functions."0x823BAE6C"]
+name = "sub_823BAE6C"
+
+[entrypoint.functions."0x823BB370"]
+name = "sub_823BB370"
+
+[entrypoint.functions."0x823BDEFC"]
+name = "sub_823BDEFC"
+
+[entrypoint.functions."0x823BF654"]
+name = "sub_823BF654"
+
+[entrypoint.functions."0x823CC7D8"]
+name = "sub_823CC7D8"
+
+[entrypoint.functions."0x823DA7C4"]
+name = "sub_823DA7C4"
+
+[entrypoint.functions."0x823E17AC"]
+name = "sub_823E17AC"
+
+[entrypoint.functions."0x823E1938"]
+name = "sub_823E1938"
+
+[entrypoint.functions."0x823E1944"]
+name = "sub_823E1944"
+
+[entrypoint.functions."0x823E26E0"]
+name = "sub_823E26E0"
+
+[entrypoint.functions."0x823E69C8"]
+name = "sub_823E69C8"
+
+[entrypoint.functions."0x823E69E8"]
+name = "sub_823E69E8"
+
+[entrypoint.functions."0x823E69F8"]
+name = "sub_823E69F8"
+
+[entrypoint.functions."0x823E6FC8"]
+name = "sub_823E6FC8"
+
+[entrypoint.functions."0x823E7798"]
+name = "sub_823E7798"
+
+[entrypoint.functions."0x823E78AC"]
+name = "sub_823E78AC"
+
+[entrypoint.functions."0x823E7A8C"]
+name = "sub_823E7A8C"
+
+[entrypoint.functions."0x823E7C14"]
+name = "sub_823E7C14"
+
+[entrypoint.functions."0x823E7C3C"]
+name = "sub_823E7C3C"
+
+[entrypoint.functions."0x823E819C"]
+name = "sub_823E819C"
+
+[entrypoint.functions."0x823E81BC"]
+name = "sub_823E81BC"
+
+[entrypoint.functions."0x823E81CC"]
+name = "sub_823E81CC"
+
+[entrypoint.functions."0x823E8334"]
+name = "sub_823E8334"
+
+[entrypoint.functions."0x823E8344"]
+name = "sub_823E8344"
+
+[entrypoint.functions."0x823E8350"]
+name = "sub_823E8350"
+
+[entrypoint.functions."0x823E8470"]
+name = "sub_823E8470"
+
+[entrypoint.functions."0x823E8490"]
+name = "sub_823E8490"
+
+[entrypoint.functions."0x823E849C"]
+name = "sub_823E849C"
+
+[entrypoint.functions."0x823F1C58"]
+name = "sub_823F1C58"
+
+[entrypoint.functions."0x823F1C5C"]
+name = "sub_823F1C5C"
+
+[entrypoint.functions."0x823F1C6C"]
+name = "sub_823F1C6C"
+
+[entrypoint.functions."0x823F1D80"]
+name = "sub_823F1D80"
+
+[entrypoint.functions."0x823F1FC8"]
+name = "sub_823F1FC8"
+
+[entrypoint.functions."0x823F1FD8"]
+name = "sub_823F1FD8"
+
+[entrypoint.functions."0x823F2038"]
+name = "sub_823F2038"
+
+[entrypoint.functions."0x823F206C"]
+name = "sub_823F206C"
+
+[entrypoint.functions."0x823F207C"]
+name = "sub_823F207C"
+
+[entrypoint.functions."0x823F2138"]
+name = "sub_823F2138"
+
+[entrypoint.functions."0x823F22D4"]
+name = "sub_823F22D4"
+
+[entrypoint.functions."0x823F22E4"]
+name = "sub_823F22E4"
+
+[entrypoint.functions."0x823F2550"]
+name = "sub_823F2550"
+
+[entrypoint.functions."0x823F2574"]
+name = "sub_823F2574"
+
+[entrypoint.functions."0x823F2584"]
+name = "sub_823F2584"
+
+[entrypoint.functions."0x823F2744"]
+name = "sub_823F2744"
+
+[entrypoint.functions."0x823F2ACC"]
+name = "sub_823F2ACC"
+
+[entrypoint.functions."0x823F2ADC"]
+name = "sub_823F2ADC"
+
+[entrypoint.functions."0x823F2D2C"]
+name = "sub_823F2D2C"
+
+[entrypoint.functions."0x823F2FCC"]
+name = "sub_823F2FCC"
+
+[entrypoint.functions."0x823F2FDC"]
+name = "sub_823F2FDC"
+
+[entrypoint.functions."0x823F30A0"]
+name = "sub_823F30A0"
+
+[entrypoint.functions."0x823F30A4"]
+name = "sub_823F30A4"
+
+[entrypoint.functions."0x823F30B4"]
+name = "sub_823F30B4"
+
+[entrypoint.functions."0x823F3144"]
+name = "sub_823F3144"
+
+[entrypoint.functions."0x823F3184"]
+name = "sub_823F3184"
+
+[entrypoint.functions."0x823F3194"]
+name = "sub_823F3194"
+
+[entrypoint.functions."0x823F3204"]
+name = "sub_823F3204"
+
+[entrypoint.functions."0x823F3424"]
+name = "sub_823F3424"
+
+[entrypoint.functions."0x823F3434"]
+name = "sub_823F3434"
+
+[entrypoint.functions."0x823F3678"]
+name = "sub_823F3678"
+
+[entrypoint.functions."0x823F3790"]
+name = "sub_823F3790"
+
+[entrypoint.functions."0x823F37A0"]
+name = "sub_823F37A0"
+
+[entrypoint.functions."0x823F3FA8"]
+name = "sub_823F3FA8"
+
+[entrypoint.functions."0x823F59F8"]
+name = "sub_823F59F8"
+
+[entrypoint.functions."0x823F7694"]
+name = "sub_823F7694"
+
+[entrypoint.functions."0x823F78E0"]
+name = "sub_823F78E0"
+
+[entrypoint.functions."0x823FB7A0"]
+name = "sub_823FB7A0"
+
+[entrypoint.functions."0x823FB7B8"]
+name = "sub_823FB7B8"
+
+[entrypoint.functions."0x823FB940"]
+name = "sub_823FB940"
+
+[entrypoint.functions."0x823FB960"]
+name = "sub_823FB960"
+
+[entrypoint.functions."0x823FB980"]
+name = "sub_823FB980"
+
+[entrypoint.functions."0x823FB9A0"]
+name = "sub_823FB9A0"
+
+[entrypoint.functions."0x823FB9C0"]
+name = "sub_823FB9C0"
+
+[entrypoint.functions."0x823FB9E0"]
+name = "sub_823FB9E0"
+
+[entrypoint.functions."0x823FBA00"]
+name = "sub_823FBA00"
+
+[entrypoint.functions."0x823FBA20"]
+name = "sub_823FBA20"
+
+[entrypoint.functions."0x823FBA40"]
+name = "sub_823FBA40"
+
+[entrypoint.functions."0x823FBA60"]
+name = "sub_823FBA60"
+
+[entrypoint.functions."0x823FD2D8"]
+name = "sub_823FD2D8"
+
+[entrypoint.functions."0x824077A4"]
+name = "sub_824077A4"
+
+[entrypoint.functions."0x8240C5BC"]
+name = "sub_8240C5BC"
+
+[entrypoint.functions."0x8240C5D8"]
+name = "sub_8240C5D8"
+
+[entrypoint.functions."0x82410080"]
+name = "sub_82410080"
+
+[entrypoint.functions."0x82416810"]
+name = "sub_82416810"
+
+[entrypoint.functions."0x82418610"]
+name = "sub_82418610"
+
+[entrypoint.functions."0x8242109C"]
+name = "sub_8242109C"
+
+[entrypoint.functions."0x8242169C"]
+name = "sub_8242169C"
+
+[entrypoint.functions."0x82422F78"]
+name = "sub_82422F78"
+
+[entrypoint.functions."0x8242442C"]
+name = "sub_8242442C"
+
+[entrypoint.functions."0x82429EF8"]
+name = "sub_82429EF8"
+
+[entrypoint.functions."0x8242B0EC"]
+name = "sub_8242B0EC"
+
+[entrypoint.functions."0x8243CCF4"]
+name = "sub_8243CCF4"
+
+[entrypoint.functions."0x82462FC0"]
+name = "sub_82462FC0"
+
+[entrypoint.functions."0x824632AC"]
+name = "sub_824632AC"
+
+[entrypoint.functions."0x82463A94"]
+name = "sub_82463A94"
+
+[entrypoint.functions."0x82478AAC"]
+name = "sub_82478AAC"
+
+[entrypoint.functions."0x8248CF1C"]
+name = "sub_8248CF1C"
+
+[entrypoint.functions."0x8248D164"]
+name = "sub_8248D164"
+
+[entrypoint.functions."0x824B3450"]
+name = "sub_824B3450"
+
+[entrypoint.functions."0x824D48A8"]
+name = "sub_824D48A8"
+
+[entrypoint.functions."0x824D54CC"]
+name = "sub_824D54CC"
+
+[entrypoint.functions."0x824DB06C"]
+name = "sub_824DB06C"
+
+[entrypoint.functions."0x824DC084"]
+name = "sub_824DC084"
+
+[entrypoint.functions."0x824DE780"]
+name = "sub_824DE780"
+
+[entrypoint.functions."0x824E31D0"]
+name = "sub_824E31D0"
+
+[entrypoint.functions."0x824F0054"]
+name = "sub_824F0054"
+
+[entrypoint.functions."0x825131B8"]
+name = "sub_825131B8"
+
+[entrypoint.functions."0x82513234"]
+name = "sub_82513234"
+
+[entrypoint.functions."0x825133E8"]
+name = "sub_825133E8"
+
+[entrypoint.functions."0x82513470"]
+name = "sub_82513470"
+
+[entrypoint.functions."0x825138F8"]
+name = "sub_825138F8"
+
+[entrypoint.functions."0x82513974"]
+name = "sub_82513974"
+
+[entrypoint.functions."0x825141B4"]
+name = "sub_825141B4"
+
+[entrypoint.functions."0x82514230"]
+name = "sub_82514230"
+
+[entrypoint.functions."0x825145B0"]
+name = "sub_825145B0"
+
+[entrypoint.functions."0x8251462C"]
+name = "sub_8251462C"
+
+[entrypoint.functions."0x82514750"]
+name = "sub_82514750"
+
+[entrypoint.functions."0x825147C8"]
+name = "sub_825147C8"
+
+[entrypoint.functions."0x82514DE4"]
+name = "sub_82514DE4"
+
+[entrypoint.functions."0x82514E5C"]
+name = "sub_82514E5C"
+
+[entrypoint.functions."0x82515EA4"]
+name = "sub_82515EA4"
+
+[entrypoint.functions."0x8251A4C4"]
+name = "sub_8251A4C4"
+
+[entrypoint.functions."0x8251A548"]
+name = "sub_8251A548"
+
+[entrypoint.functions."0x8251A634"]
+name = "sub_8251A634"
+
+[entrypoint.functions."0x8251A6B8"]
+name = "sub_8251A6B8"
+
+[entrypoint.functions."0x8251B21C"]
+name = "sub_8251B21C"
+
+[entrypoint.functions."0x8251B2A4"]
+name = "sub_8251B2A4"
+
+[entrypoint.functions."0x8251B494"]
+name = "sub_8251B494"
+
+[entrypoint.functions."0x8251B510"]
+name = "sub_8251B510"
+
+[entrypoint.functions."0x8251E5C4"]
+name = "sub_8251E5C4"
+
+[entrypoint.functions."0x8251E6F8"]
+name = "sub_8251E6F8"
+
+[entrypoint.functions."0x8251E784"]
+name = "sub_8251E784"
+
+[entrypoint.functions."0x8251EA38"]
+name = "sub_8251EA38"
+
+[entrypoint.functions."0x8251EABC"]
+name = "sub_8251EABC"
+
+[entrypoint.functions."0x8251EBB0"]
+name = "sub_8251EBB0"
+
+[entrypoint.functions."0x8251EC34"]
+name = "sub_8251EC34"
+
+[entrypoint.functions."0x8251EE54"]
+name = "sub_8251EE54"
+
+[entrypoint.functions."0x8251EED8"]
+name = "sub_8251EED8"
+
+[entrypoint.functions."0x8251F000"]
+name = "sub_8251F000"
+
+[entrypoint.functions."0x8251F090"]
+name = "sub_8251F090"
+
+[entrypoint.functions."0x8251F474"]
+name = "sub_8251F474"
+
+[entrypoint.functions."0x8251F4F0"]
+name = "sub_8251F4F0"
+
+[entrypoint.functions."0x8251F58C"]
+name = "sub_8251F58C"
+
+[entrypoint.functions."0x8251F608"]
+name = "sub_8251F608"
+
+[entrypoint.functions."0x8251F790"]
+name = "sub_8251F790"
+
+[entrypoint.functions."0x8251F808"]
+name = "sub_8251F808"
+
+[entrypoint.functions."0x8251FA28"]
+name = "sub_8251FA28"
+
+[entrypoint.functions."0x8251FCD0"]
+name = "sub_8251FCD0"
+
+[entrypoint.functions."0x8251FDC0"]
+name = "sub_8251FDC0"
+
+[entrypoint.functions."0x8251FE3C"]
+name = "sub_8251FE3C"
+
+[entrypoint.functions."0x8251FED8"]
+name = "sub_8251FED8"
+
+[entrypoint.functions."0x8251FF54"]
+name = "sub_8251FF54"
+
+[entrypoint.functions."0x82520B84"]
+name = "sub_82520B84"
+
+[entrypoint.functions."0x82520C18"]
+name = "sub_82520C18"
+
+[entrypoint.functions."0x82520DA4"]
+name = "sub_82520DA4"
+
+[entrypoint.functions."0x82520F84"]
+name = "sub_82520F84"
+
+[entrypoint.functions."0x82521000"]
+name = "sub_82521000"
+
+[entrypoint.functions."0x825212A8"]
+name = "sub_825212A8"
+
+[entrypoint.functions."0x8252132C"]
+name = "sub_8252132C"
+
+[entrypoint.functions."0x8252B830"]
+name = "sub_8252B830"
+
+[entrypoint.functions."0x8252B930"]
+name = "sub_8252B930"
+
+[entrypoint.functions."0x8252B9A8"]
+name = "sub_8252B9A8"
+
+[entrypoint.functions."0x8252BA58"]
+name = "sub_8252BA58"
+
+[entrypoint.functions."0x8252BAEC"]
+name = "sub_8252BAEC"
+
+[entrypoint.functions."0x8252DDC4"]
+name = "sub_8252DDC4"
+
+[entrypoint.functions."0x8252DE3C"]
+name = "sub_8252DE3C"
+
+[entrypoint.functions."0x8252DED0"]
+name = "sub_8252DED0"
+
+[entrypoint.functions."0x8252DF48"]
+name = "sub_8252DF48"
+
+[entrypoint.functions."0x8252DFDC"]
+name = "sub_8252DFDC"
+
+[entrypoint.functions."0x8252E070"]
+name = "sub_8252E070"
+
+[entrypoint.functions."0x8252E330"]
+name = "sub_8252E330"
+
+[entrypoint.functions."0x8252E3D4"]
+name = "sub_8252E3D4"
+
+[entrypoint.functions."0x8252E4F8"]
+name = "sub_8252E4F8"
+
+[entrypoint.functions."0x8252E570"]
+name = "sub_8252E570"
+
+[entrypoint.functions."0x8252E5FC"]
+name = "sub_8252E5FC"
+
+[entrypoint.functions."0x8252E674"]
+name = "sub_8252E674"
+
+[entrypoint.functions."0x8252EACC"]
+name = "sub_8252EACC"
+
+[entrypoint.functions."0x8252EB70"]
+name = "sub_8252EB70"
+
+[entrypoint.functions."0x8253001C"]
+name = "sub_8253001C"
+
+[entrypoint.functions."0x82535A64"]
+name = "sub_82535A64"
+
+[entrypoint.functions."0x82535AF8"]
+name = "sub_82535AF8"
+
+[entrypoint.functions."0x82535CE0"]
+name = "sub_82535CE0"
+
+[entrypoint.functions."0x82535D84"]
+name = "sub_82535D84"
+
+[entrypoint.functions."0x82537B60"]
+name = "sub_82537B60"
+
+[entrypoint.functions."0x82537BD8"]
+name = "sub_82537BD8"
+
+[entrypoint.functions."0x82537C68"]
+name = "sub_82537C68"
+
+[entrypoint.functions."0x82537CE0"]
+name = "sub_82537CE0"
+
+[entrypoint.functions."0x82537DB0"]
+name = "sub_82537DB0"
+
+[entrypoint.functions."0x82537E2C"]
+name = "sub_82537E2C"
+
+[entrypoint.functions."0x82538078"]
+name = "sub_82538078"
+
+[entrypoint.functions."0x825380F4"]
+name = "sub_825380F4"
+
+[entrypoint.functions."0x82538190"]
+name = "sub_82538190"
+
+[entrypoint.functions."0x82538224"]
+name = "sub_82538224"
+
+[entrypoint.functions."0x825384E0"]
+name = "sub_825384E0"
+
+[entrypoint.functions."0x8253875C"]
+name = "sub_8253875C"
+
+[entrypoint.functions."0x8254BA7C"]
+name = "sub_8254BA7C"
+
+[entrypoint.functions."0x8254BAF8"]
+name = "sub_8254BAF8"
+
+[entrypoint.functions."0x82552168"]
+name = "sub_82552168"
+
+[entrypoint.functions."0x825521E4"]
+name = "sub_825521E4"
+
+[entrypoint.functions."0x82552754"]
+name = "sub_82552754"
+
+[entrypoint.functions."0x825527CC"]
+name = "sub_825527CC"
+
+[entrypoint.functions."0x82554C10"]
+name = "sub_82554C10"
+
+[entrypoint.functions."0x825553A4"]
+name = "sub_825553A4"
+
+[entrypoint.functions."0x82555B78"]
+name = "sub_82555B78"
+
+[entrypoint.functions."0x82555BFC"]
+name = "sub_82555BFC"
+
+[entrypoint.functions."0x82555D74"]
+name = "sub_82555D74"
+
+[entrypoint.functions."0x82555DEC"]
+name = "sub_82555DEC"
+
+[entrypoint.functions."0x825565C0"]
+name = "sub_825565C0"
+
+[entrypoint.functions."0x82556654"]
+name = "sub_82556654"
+
+[entrypoint.functions."0x825591F0"]
+name = "sub_825591F0"
+
+[entrypoint.functions."0x82559B98"]
+name = "sub_82559B98"
+
+[entrypoint.functions."0x82559D8C"]
+name = "sub_82559D8C"
+
+[entrypoint.functions."0x8255A11C"]
+name = "sub_8255A11C"
+
+[entrypoint.functions."0x8255B5A4"]
+name = "sub_8255B5A4"
+
+[entrypoint.functions."0x8255B628"]
+name = "sub_8255B628"
+
+[entrypoint.functions."0x8255B7B4"]
+name = "sub_8255B7B4"
+
+[entrypoint.functions."0x8255B82C"]
+name = "sub_8255B82C"
+
+[entrypoint.functions."0x8255D3F0"]
+name = "sub_8255D3F0"
+
+[entrypoint.functions."0x8255D468"]
+name = "sub_8255D468"
+
+[entrypoint.functions."0x8255DDEC"]
+name = "sub_8255DDEC"
+
+[entrypoint.functions."0x8255DE80"]
+name = "sub_8255DE80"
+
+[entrypoint.functions."0x8255EE04"]
+name = "sub_8255EE04"
+
+[entrypoint.functions."0x8255F568"]
+name = "sub_8255F568"
+
+[entrypoint.functions."0x8255F878"]
+name = "sub_8255F878"
+
+[entrypoint.functions."0x82560050"]
+name = "sub_82560050"
+
+[entrypoint.functions."0x8256019C"]
+name = "sub_8256019C"
+
+[entrypoint.functions."0x82560744"]
+name = "sub_82560744"
+
+[entrypoint.functions."0x8256122C"]
+name = "sub_8256122C"
+
+[entrypoint.functions."0x825612B0"]
+name = "sub_825612B0"
+
+[entrypoint.functions."0x8256143C"]
+name = "sub_8256143C"
+
+[entrypoint.functions."0x825614B4"]
+name = "sub_825614B4"
+
+[entrypoint.functions."0x825627AC"]
+name = "sub_825627AC"
+
+[entrypoint.functions."0x82562840"]
+name = "sub_82562840"
+
+[entrypoint.functions."0x82563234"]
+name = "sub_82563234"
+
+[entrypoint.functions."0x825636A4"]
+name = "sub_825636A4"
+
+[entrypoint.functions."0x82563BD0"]
+name = "sub_82563BD0"
+
+[entrypoint.functions."0x82563ED4"]
+name = "sub_82563ED4"
+
+[entrypoint.functions."0x82564ACC"]
+name = "sub_82564ACC"
+
+[entrypoint.functions."0x82564B50"]
+name = "sub_82564B50"
+
+[entrypoint.functions."0x82564CDC"]
+name = "sub_82564CDC"
+
+[entrypoint.functions."0x82564D54"]
+name = "sub_82564D54"
+
+[entrypoint.functions."0x82565EAC"]
+name = "sub_82565EAC"
+
+[entrypoint.functions."0x82565F40"]
+name = "sub_82565F40"
+
+[entrypoint.functions."0x825668A0"]
+name = "sub_825668A0"
+
+[entrypoint.functions."0x82566ABC"]
+name = "sub_82566ABC"
+
+[entrypoint.functions."0x82566FC8"]
+name = "sub_82566FC8"
+
+[entrypoint.functions."0x82567CA4"]
+name = "sub_82567CA4"
+
+[entrypoint.functions."0x82567D28"]
+name = "sub_82567D28"
+
+[entrypoint.functions."0x82567EB4"]
+name = "sub_82567EB4"
+
+[entrypoint.functions."0x82567F2C"]
+name = "sub_82567F2C"
+
+[entrypoint.functions."0x82568A60"]
+name = "sub_82568A60"
+
+[entrypoint.functions."0x82568AD8"]
+name = "sub_82568AD8"
+
+[entrypoint.functions."0x82568CE8"]
+name = "sub_82568CE8"
+
+[entrypoint.functions."0x82568D7C"]
+name = "sub_82568D7C"
+
+[entrypoint.functions."0x82569A44"]
+name = "sub_82569A44"
+
+[entrypoint.functions."0x82569A8C"]
+name = "sub_82569A8C"
+
+[entrypoint.functions."0x82569B30"]
+name = "sub_82569B30"
+
+[entrypoint.functions."0x8256A5A8"]
+name = "sub_8256A5A8"
+
+[entrypoint.functions."0x8256A624"]
+name = "sub_8256A624"
+
+[entrypoint.functions."0x8256A700"]
+name = "sub_8256A700"
+
+[entrypoint.functions."0x8256A76C"]
+name = "sub_8256A76C"
+
+[entrypoint.functions."0x8256A7E8"]
+name = "sub_8256A7E8"
+
+[entrypoint.functions."0x8256C418"]
+name = "sub_8256C418"
+
+[entrypoint.functions."0x8256C4CC"]
+name = "sub_8256C4CC"
+
+[entrypoint.functions."0x8256C56C"]
+name = "sub_8256C56C"
+
+[entrypoint.functions."0x8256C5FC"]
+name = "sub_8256C5FC"
+
+[entrypoint.functions."0x8256CDBC"]
+name = "sub_8256CDBC"
+
+[entrypoint.functions."0x8256D990"]
+name = "sub_8256D990"
+
+[entrypoint.functions."0x8256DA24"]
+name = "sub_8256DA24"
+
+[entrypoint.functions."0x8256DE2C"]
+name = "sub_8256DE2C"
+
+[entrypoint.functions."0x8256DEC0"]
+name = "sub_8256DEC0"
+
+[entrypoint.functions."0x8256EB88"]
+name = "sub_8256EB88"
+
+[entrypoint.functions."0x8256EC00"]
+name = "sub_8256EC00"
+
+[entrypoint.functions."0x8256ED50"]
+name = "sub_8256ED50"
+
+[entrypoint.functions."0x8256EDD0"]
+name = "sub_8256EDD0"
+
+[entrypoint.functions."0x825721B8"]
+name = "sub_825721B8"
+
+[entrypoint.functions."0x82572230"]
+name = "sub_82572230"
+
+[entrypoint.functions."0x82572608"]
+name = "sub_82572608"
+
+[entrypoint.functions."0x82572680"]
+name = "sub_82572680"
+
+[entrypoint.functions."0x82572F18"]
+name = "sub_82572F18"
+
+[entrypoint.functions."0x82572F94"]
+name = "sub_82572F94"
+
+[entrypoint.functions."0x825730B0"]
+name = "sub_825730B0"
+
+[entrypoint.functions."0x8257312C"]
+name = "sub_8257312C"
+
+[entrypoint.functions."0x825736E8"]
+name = "sub_825736E8"
+
+[entrypoint.functions."0x8257377C"]
+name = "sub_8257377C"
+
+[entrypoint.functions."0x825739D8"]
+name = "sub_825739D8"
+
+[entrypoint.functions."0x82573A54"]
+name = "sub_82573A54"
+
+[entrypoint.functions."0x82574CC8"]
+name = "sub_82574CC8"
+
+[entrypoint.functions."0x82574D50"]
+name = "sub_82574D50"
+
+[entrypoint.functions."0x82574E74"]
+name = "sub_82574E74"
+
+[entrypoint.functions."0x82574EC0"]
+name = "sub_82574EC0"
+
+[entrypoint.functions."0x82574F88"]
+name = "sub_82574F88"
+
+[entrypoint.functions."0x82575004"]
+name = "sub_82575004"
+
+[entrypoint.functions."0x82575124"]
+name = "sub_82575124"
+
+[entrypoint.functions."0x825751A0"]
+name = "sub_825751A0"
+
+[entrypoint.functions."0x8257604C"]
+name = "sub_8257604C"
+
+[entrypoint.functions."0x825760C4"]
+name = "sub_825760C4"
+
+[entrypoint.functions."0x82577B70"]
+name = "sub_82577B70"
+
+[entrypoint.functions."0x82577BFC"]
+name = "sub_82577BFC"
+
+[entrypoint.functions."0x82577DE0"]
+name = "sub_82577DE0"
+
+[entrypoint.functions."0x82577E68"]
+name = "sub_82577E68"
+
+[entrypoint.functions."0x8257B39C"]
+name = "sub_8257B39C"
+
+[entrypoint.functions."0x8257B4E0"]
+name = "sub_8257B4E0"
+
+[entrypoint.functions."0x8257B558"]
+name = "sub_8257B558"
+
+[entrypoint.functions."0x8257B8E0"]
+name = "sub_8257B8E0"
+
+[entrypoint.functions."0x8257B95C"]
+name = "sub_8257B95C"
+
+[entrypoint.functions."0x8257BCDC"]
+name = "sub_8257BCDC"
+
+[entrypoint.functions."0x8257BD58"]
+name = "sub_8257BD58"
+
+[entrypoint.functions."0x8257C0A4"]
+name = "sub_8257C0A4"
+
+[entrypoint.functions."0x8257C120"]
+name = "sub_8257C120"
+
+[entrypoint.functions."0x8257C21C"]
+name = "sub_8257C21C"
+
+[entrypoint.functions."0x8257C298"]
+name = "sub_8257C298"
+
+[entrypoint.functions."0x8257C350"]
+name = "sub_8257C350"
+
+[entrypoint.functions."0x8257C3CC"]
+name = "sub_8257C3CC"
+
+[entrypoint.functions."0x8257DDB8"]
+name = "sub_8257DDB8"
+
+[entrypoint.functions."0x8257DE4C"]
+name = "sub_8257DE4C"
+
+[entrypoint.functions."0x82582B34"]
+name = "sub_82582B34"
+
+[entrypoint.functions."0x82582BB8"]
+name = "sub_82582BB8"
+
+[entrypoint.functions."0x82582F98"]
+name = "sub_82582F98"
+
+[entrypoint.functions."0x82583020"]
+name = "sub_82583020"
+
+[entrypoint.functions."0x825835D8"]
+name = "sub_825835D8"
+
+[entrypoint.functions."0x8258367C"]
+name = "sub_8258367C"
+
+[entrypoint.functions."0x82583780"]
+name = "sub_82583780"
+
+[entrypoint.functions."0x82583814"]
+name = "sub_82583814"
+
+[entrypoint.functions."0x82583904"]
+name = "sub_82583904"
+
+[entrypoint.functions."0x825839A8"]
+name = "sub_825839A8"
+
+[entrypoint.functions."0x82583A28"]
+name = "sub_82583A28"
+
+[entrypoint.functions."0x82583AB8"]
+name = "sub_82583AB8"
+
+[entrypoint.functions."0x82583B54"]
+name = "sub_82583B54"
+
+[entrypoint.functions."0x82583BCC"]
+name = "sub_82583BCC"
+
+[entrypoint.functions."0x82583EF0"]
+name = "sub_82583EF0"
+
+[entrypoint.functions."0x82583F84"]
+name = "sub_82583F84"
+
+[entrypoint.functions."0x82583FF8"]
+name = "sub_82583FF8"
+
+[entrypoint.functions."0x8258403C"]
+name = "sub_8258403C"
+
+[entrypoint.functions."0x825840A0"]
+name = "sub_825840A0"
+
+[entrypoint.functions."0x825840E4"]
+name = "sub_825840E4"
+
+[entrypoint.functions."0x825841DC"]
+name = "sub_825841DC"
+
+[entrypoint.functions."0x82584280"]
+name = "sub_82584280"
+
+[entrypoint.functions."0x82584300"]
+name = "sub_82584300"
+
+[entrypoint.functions."0x82584390"]
+name = "sub_82584390"
+
+[entrypoint.functions."0x82598644"]
+name = "sub_82598644"
+
+[entrypoint.functions."0x8259B11C"]
+name = "sub_8259B11C"
+
+[entrypoint.functions."0x8259B228"]
+name = "sub_8259B228"
+
+[entrypoint.functions."0x825A0EB0"]
+name = "sub_825A0EB0"
+
+[entrypoint.functions."0x825A1034"]
+name = "sub_825A1034"
+
+[entrypoint.functions."0x825A131C"]
+name = "sub_825A131C"
+
+[entrypoint.functions."0x825A1494"]
+name = "sub_825A1494"
+
+[entrypoint.functions."0x825A2600"]
+name = "sub_825A2600"
+
+[entrypoint.functions."0x825A2684"]
+name = "sub_825A2684"
+
+[entrypoint.functions."0x825A28F8"]
+name = "sub_825A28F8"
+
+[entrypoint.functions."0x825A2980"]
+name = "sub_825A2980"
+
+[entrypoint.functions."0x825A8BFC"]
+name = "sub_825A8BFC"
+
+[entrypoint.functions."0x825A98E0"]
+name = "sub_825A98E0"
+
+[entrypoint.functions."0x825BD88C"]
+name = "sub_825BD88C"
+
+[entrypoint.functions."0x825BDC60"]
+name = "sub_825BDC60"
+
+[entrypoint.functions."0x825BF72C"]
+name = "sub_825BF72C"
+
+[entrypoint.functions."0x825C4FC0"]
+name = "sub_825C4FC0"
+
+[entrypoint.functions."0x825C51BC"]
+name = "sub_825C51BC"
+
+[entrypoint.functions."0x825C67EC"]
+name = "sub_825C67EC"
+
+[entrypoint.functions."0x825CF650"]
+name = "sub_825CF650"
+
+[entrypoint.functions."0x825CF71C"]
+name = "sub_825CF71C"
+
+[entrypoint.functions."0x825D0E2C"]
+name = "sub_825D0E2C"
+
+[entrypoint.functions."0x825D2B54"]
+name = "sub_825D2B54"
+
+[entrypoint.functions."0x825D3528"]
+name = "sub_825D3528"
+
+[entrypoint.functions."0x825D3610"]
+name = "sub_825D3610"
+
+[entrypoint.functions."0x825D3A78"]
+name = "sub_825D3A78"
+
+[entrypoint.functions."0x825D3B28"]
+name = "sub_825D3B28"
+
+[entrypoint.functions."0x825D3E6C"]
+name = "sub_825D3E6C"
+
+[entrypoint.functions."0x825D3F1C"]
+name = "sub_825D3F1C"
+
+[entrypoint.functions."0x825D6A58"]
+name = "sub_825D6A58"
+
+[entrypoint.functions."0x825D6B6C"]
+name = "sub_825D6B6C"
+
+[entrypoint.functions."0x825D77DC"]
+name = "sub_825D77DC"
+
+[entrypoint.functions."0x825D7818"]
+name = "sub_825D7818"
+
+[entrypoint.functions."0x825D7BB4"]
+name = "sub_825D7BB4"
+
+[entrypoint.functions."0x825D7CA8"]
+name = "sub_825D7CA8"
+
+[entrypoint.functions."0x825D7E20"]
+name = "sub_825D7E20"
+
+[entrypoint.functions."0x825D7E2C"]
+name = "sub_825D7E2C"
+
+[entrypoint.functions."0x825D8170"]
+name = "sub_825D8170"
+
+[entrypoint.functions."0x825D8188"]
+name = "sub_825D8188"
+
+[entrypoint.functions."0x825D8294"]
+name = "sub_825D8294"
+
+[entrypoint.functions."0x825D82E4"]
+name = "sub_825D82E4"
+
+[entrypoint.functions."0x825D82F8"]
+name = "sub_825D82F8"
+
+[entrypoint.functions."0x825D91C4"]
+name = "sub_825D91C4"
+
+[entrypoint.functions."0x825D91E0"]
+name = "sub_825D91E0"
+
+[entrypoint.functions."0x825D9328"]
+name = "sub_825D9328"
+
+[entrypoint.functions."0x825D93B4"]
+name = "sub_825D93B4"
+
+[entrypoint.functions."0x825D955C"]
+name = "sub_825D955C"
+
+[entrypoint.functions."0x825D9764"]
+name = "sub_825D9764"
+
+[entrypoint.functions."0x825D9A50"]
+name = "sub_825D9A50"
+
+[entrypoint.functions."0x825D9A5C"]
+name = "sub_825D9A5C"
+
+[entrypoint.functions."0x825D9C18"]
+name = "sub_825D9C18"
+
+[entrypoint.functions."0x825D9C2C"]
+name = "sub_825D9C2C"
+
+[entrypoint.functions."0x825DAAD8"]
+name = "sub_825DAAD8"
+
+[entrypoint.functions."0x825DABCC"]
+name = "sub_825DABCC"
+
+[entrypoint.functions."0x825DB3FC"]
+name = "sub_825DB3FC"
+
+[entrypoint.functions."0x825DB540"]
+name = "sub_825DB540"
+
+[entrypoint.functions."0x825DB7AC"]
+name = "sub_825DB7AC"
+
+[entrypoint.functions."0x825DB7BC"]
+name = "sub_825DB7BC"
+
+[entrypoint.functions."0x825DB978"]
+name = "sub_825DB978"
+
+[entrypoint.functions."0x825DB9CC"]
+name = "sub_825DB9CC"
+
+[entrypoint.functions."0x825DBA2C"]
+name = "sub_825DBA2C"
+
+[entrypoint.functions."0x825DBA44"]
+name = "sub_825DBA44"
+
+[entrypoint.functions."0x825DBB88"]
+name = "sub_825DBB88"
+
+[entrypoint.functions."0x825DBB94"]
+name = "sub_825DBB94"
+
+[entrypoint.functions."0x825DBCCC"]
+name = "sub_825DBCCC"
+
+[entrypoint.functions."0x825DBD58"]
+name = "sub_825DBD58"
+
+[entrypoint.functions."0x825DC010"]
+name = "sub_825DC010"
+
+[entrypoint.functions."0x825DC024"]
+name = "sub_825DC024"
+
+[entrypoint.functions."0x825DC2C0"]
+name = "sub_825DC2C0"
+
+[entrypoint.functions."0x825DC2F0"]
+name = "sub_825DC2F0"
+
+[entrypoint.functions."0x825DC3FC"]
+name = "sub_825DC3FC"
+
+[entrypoint.functions."0x825DC53C"]
+name = "sub_825DC53C"
+
+[entrypoint.functions."0x825DC9D4"]
+name = "sub_825DC9D4"
+
+[entrypoint.functions."0x825DCAB4"]
+name = "sub_825DCAB4"
+
+[entrypoint.functions."0x825DE318"]
+name = "sub_825DE318"
+
+[entrypoint.functions."0x825DE48C"]
+name = "sub_825DE48C"
+
+[entrypoint.functions."0x825DE5B4"]
+name = "sub_825DE5B4"
+
+[entrypoint.functions."0x825DE7B0"]
+name = "sub_825DE7B0"
+
+[entrypoint.functions."0x825DF7F8"]
+name = "sub_825DF7F8"
+
+[entrypoint.functions."0x825DF870"]
+name = "sub_825DF870"
+
+[entrypoint.functions."0x825DF970"]
+name = "sub_825DF970"
+
+[entrypoint.functions."0x825DF9CC"]
+name = "sub_825DF9CC"
+
+[entrypoint.functions."0x825E018C"]
+name = "sub_825E018C"
+
+[entrypoint.functions."0x825E0DD0"]
+name = "sub_825E0DD0"
+
+[entrypoint.functions."0x825E1FC0"]
+name = "sub_825E1FC0"
+
+[entrypoint.functions."0x825E27DC"]
+name = "sub_825E27DC"
+
+[entrypoint.functions."0x825E27E8"]
+name = "sub_825E27E8"
+
+[entrypoint.functions."0x825E4418"]
+name = "sub_825E4418"
+
+[entrypoint.functions."0x825E4424"]
+name = "sub_825E4424"
+
+[entrypoint.functions."0x825E4434"]
+name = "sub_825E4434"
+
+[entrypoint.functions."0x825E45A8"]
+name = "sub_825E45A8"
+
+[entrypoint.functions."0x825E45F4"]
+name = "sub_825E45F4"
+
+[entrypoint.functions."0x825E46EC"]
+name = "sub_825E46EC"
+
+[entrypoint.functions."0x825E46F4"]
+name = "sub_825E46F4"
+
+[entrypoint.functions."0x825E4700"]
+name = "sub_825E4700"
+
+[entrypoint.functions."0x825E474C"]
+name = "sub_825E474C"
+
+[entrypoint.functions."0x825E4754"]
+name = "sub_825E4754"
+
+[entrypoint.functions."0x825E4760"]
+name = "sub_825E4760"
+
+[entrypoint.functions."0x825E4BF0"]
+name = "sub_825E4BF0"
+
+[entrypoint.functions."0x825E4C28"]
+name = "sub_825E4C28"
+
+[entrypoint.functions."0x825E5008"]
+name = "sub_825E5008"
+
+[entrypoint.functions."0x825E5054"]
+name = "sub_825E5054"
+
+[entrypoint.functions."0x825E5330"]
+name = "sub_825E5330"
+
+[entrypoint.functions."0x825E547C"]
+name = "sub_825E547C"
+
+[entrypoint.functions."0x825E56B4"]
+name = "sub_825E56B4"
+
+[entrypoint.functions."0x825E6A80"]
+name = "sub_825E6A80"
+
+[entrypoint.functions."0x825E6AC8"]
+name = "sub_825E6AC8"
+
+[entrypoint.functions."0x825E6D6C"]
+name = "sub_825E6D6C"
+
+[entrypoint.functions."0x825E6DA0"]
+name = "sub_825E6DA0"
+
+[entrypoint.functions."0x825E6E8C"]
+name = "sub_825E6E8C"
+
+[entrypoint.functions."0x825E6EF4"]
+name = "sub_825E6EF4"
+
+[entrypoint.functions."0x825E6F28"]
+name = "sub_825E6F28"
+
+[entrypoint.functions."0x825E7048"]
+name = "sub_825E7048"
+
+[entrypoint.functions."0x825E7248"]
+name = "sub_825E7248"
+
+[entrypoint.functions."0x825E7294"]
+name = "sub_825E7294"
+
+[entrypoint.functions."0x825E7744"]
+name = "sub_825E7744"
+
+[entrypoint.functions."0x825E77D4"]
+name = "sub_825E77D4"
+
+[entrypoint.functions."0x825E7A78"]
+name = "sub_825E7A78"
+
+[entrypoint.functions."0x825E8494"]
+name = "sub_825E8494"
+
+[entrypoint.functions."0x825E8518"]
+name = "sub_825E8518"
+
+[entrypoint.functions."0x825E86A8"]
+name = "sub_825E86A8"
+
+[entrypoint.functions."0x825E8708"]
+name = "sub_825E8708"
+
+[entrypoint.functions."0x825E8B20"]
+name = "sub_825E8B20"
+
+[entrypoint.functions."0x825E8B2C"]
+name = "sub_825E8B2C"
+
+[entrypoint.functions."0x825E8D48"]
+name = "sub_825E8D48"
+
+[entrypoint.functions."0x825E8D90"]
+name = "sub_825E8D90"
+
+[entrypoint.functions."0x825E8F8C"]
+name = "sub_825E8F8C"
+
+[entrypoint.functions."0x825E90F0"]
+name = "sub_825E90F0"
+
+[entrypoint.functions."0x825E96BC"]
+name = "sub_825E96BC"
+
+[entrypoint.functions."0x825E96D8"]
+name = "sub_825E96D8"
+
+[entrypoint.functions."0x825E9750"]
+name = "sub_825E9750"
+
+[entrypoint.functions."0x825E975C"]
+name = "sub_825E975C"
+
+[entrypoint.functions."0x825E9B4C"]
+name = "sub_825E9B4C"
+
+[entrypoint.functions."0x825E9BA0"]
+name = "sub_825E9BA0"
+
+[entrypoint.functions."0x825E9BD4"]
+name = "sub_825E9BD4"
+
+[entrypoint.functions."0x825E9BEC"]
+name = "sub_825E9BEC"
+
+[entrypoint.functions."0x825EA3A8"]
+name = "sub_825EA3A8"
+
+[entrypoint.functions."0x825EA3C8"]
+name = "sub_825EA3C8"
+
+[entrypoint.functions."0x825EACB0"]
+name = "sub_825EACB0"
+
+[entrypoint.functions."0x825EACD0"]
+name = "sub_825EACD0"
+
+[entrypoint.functions."0x825EACDC"]
+name = "sub_825EACDC"
+
+[entrypoint.functions."0x825ECFF8"]
+name = "sub_825ECFF8"
+
+[entrypoint.functions."0x825ED034"]
+name = "sub_825ED034"
+
+[entrypoint.functions."0x825ED070"]
+name = "sub_825ED070"
+
+[entrypoint.functions."0x825ED080"]
+name = "sub_825ED080"
+
+[entrypoint.functions."0x825ED0A0"]
+name = "sub_825ED0A0"
+
+[entrypoint.functions."0x825ED1DC"]
+name = "sub_825ED1DC"
+
+[entrypoint.functions."0x825ED1E8"]
+name = "sub_825ED1E8"
+
+[entrypoint.functions."0x825ED1F8"]
+name = "sub_825ED1F8"
+
+[entrypoint.functions."0x825ED370"]
+name = "sub_825ED370"
+
+[entrypoint.functions."0x825ED554"]
+name = "sub_825ED554"
+
+[entrypoint.functions."0x825ED564"]
+name = "sub_825ED564"
+
+[entrypoint.functions."0x825ED5D0"]
+name = "sub_825ED5D0"
+
+[entrypoint.functions."0x825ED694"]
+name = "sub_825ED694"
+
+[entrypoint.functions."0x825ED6A4"]
+name = "sub_825ED6A4"
+
+[entrypoint.functions."0x825EDD68"]
+name = "sub_825EDD68"
+
+[entrypoint.functions."0x825EDD74"]
+name = "sub_825EDD74"
+
+[entrypoint.functions."0x825EDD84"]
+name = "sub_825EDD84"
+
+[entrypoint.functions."0x825EEBF4"]
+name = "sub_825EEBF4"
+
+[entrypoint.functions."0x825F842C"]
+name = "sub_825F842C"
+
+[entrypoint.functions."0x825FED1C"]
+name = "sub_825FED1C"
+
+[entrypoint.functions."0x82602348"]
+name = "sub_82602348"
+
+[entrypoint.functions."0x82602350"]
+name = "sub_82602350"
+
+[entrypoint.functions."0x82602360"]
+name = "sub_82602360"
+
+[entrypoint.functions."0x82604320"]
+name = "sub_82604320"
+
+[entrypoint.functions."0x82606910"]
+name = "sub_82606910"
+
+[entrypoint.functions."0x82606918"]
+name = "sub_82606918"
+
+[entrypoint.functions."0x82606920"]
+name = "sub_82606920"
+
+[entrypoint.functions."0x82606930"]
+name = "sub_82606930"
+
+[entrypoint.functions."0x82606938"]
+name = "sub_82606938"
+
+[entrypoint.functions."0x8260CBC8"]
+name = "sub_8260CBC8"
+
+[entrypoint.functions."0x8260CBD0"]
+name = "sub_8260CBD0"
+
+[entrypoint.functions."0x8260CBD8"]
+name = "sub_8260CBD8"
+
+[entrypoint.functions."0x8260CBE8"]
+name = "sub_8260CBE8"
+
+[entrypoint.functions."0x8260CBF0"]
+name = "sub_8260CBF0"
+
+[entrypoint.functions."0x8260CBF8"]
+name = "sub_8260CBF8"
+
+[entrypoint.functions."0x8260CC00"]
+name = "sub_8260CC00"
+
+[entrypoint.functions."0x8260CE90"]
+name = "sub_8260CE90"
+
+[entrypoint.functions."0x8260CE98"]
+name = "sub_8260CE98"
+
+[entrypoint.functions."0x8260CEA0"]
+name = "sub_8260CEA0"
+
+[entrypoint.functions."0x8260CEB0"]
+name = "sub_8260CEB0"
+
+[entrypoint.functions."0x8260CEB8"]
+name = "sub_8260CEB8"
+
+[entrypoint.functions."0x8260D4F8"]
+name = "sub_8260D4F8"
+
+[entrypoint.functions."0x8260E010"]
+name = "sub_8260E010"
+
+[entrypoint.functions."0x8260ED80"]
+name = "sub_8260ED80"
+
+[entrypoint.functions."0x82611AF8"]
+name = "sub_82611AF8"
+
+[entrypoint.functions."0x82611D88"]
+name = "sub_82611D88"
+
+[entrypoint.functions."0x82614F54"]
+name = "sub_82614F54"
+
+[entrypoint.functions."0x8261A244"]
+name = "sub_8261A244"
+
+[entrypoint.functions."0x8261A260"]
+name = "sub_8261A260"
+
+[entrypoint.functions."0x8261CC68"]
+name = "sub_8261CC68"
+
+[entrypoint.functions."0x8261CC70"]
+name = "sub_8261CC70"
+
+[entrypoint.functions."0x8261CC88"]
+name = "sub_8261CC88"
+
+[entrypoint.functions."0x8261F790"]
+name = "sub_8261F790"
+
+[entrypoint.functions."0x82620004"]
+name = "sub_82620004"
+
+[entrypoint.functions."0x82631EB4"]
+name = "sub_82631EB4"
+
+[entrypoint.functions."0x82632484"]
+name = "sub_82632484"
+
+[entrypoint.functions."0x826389A8"]
+name = "sub_826389A8"
+
+[entrypoint.functions."0x8264550C"]
+name = "sub_8264550C"
+
+[entrypoint.functions."0x82645528"]
+name = "sub_82645528"
+
+[entrypoint.functions."0x82645538"]
+name = "sub_82645538"
+
+[entrypoint.functions."0x82645B7C"]
+name = "sub_82645B7C"
+
+[entrypoint.functions."0x82645B80"]
+name = "sub_82645B80"
+
+[entrypoint.functions."0x8264AC00"]
+name = "sub_8264AC00"
+
+[entrypoint.functions."0x8264C208"]
+name = "sub_8264C208"
+
+[entrypoint.functions."0x8264EBA8"]
+name = "sub_8264EBA8"
+
+[entrypoint.functions."0x8264F1D4"]
+name = "sub_8264F1D4"
+
+[entrypoint.functions."0x82651A74"]
+name = "sub_82651A74"
+
+[entrypoint.functions."0x82655FCC"]
+name = "sub_82655FCC"
+
+[entrypoint.functions."0x82657A04"]
+name = "sub_82657A04"
+
+[entrypoint.functions."0x82657D2C"]
+name = "sub_82657D2C"
+
+[entrypoint.functions."0x826588A0"]
+name = "sub_826588A0"
+
+[entrypoint.functions."0x8265BC20"]
+name = "sub_8265BC20"
+
+[entrypoint.functions."0x82662134"]
+name = "sub_82662134"
+
+[entrypoint.functions."0x8266B5BC"]
+name = "sub_8266B5BC"
+
+[entrypoint.functions."0x8266E054"]
+name = "sub_8266E054"
+
+[entrypoint.functions."0x8266E074"]
+name = "sub_8266E074"
+
+[entrypoint.functions."0x8266E084"]
+name = "sub_8266E084"
+
+[entrypoint.functions."0x82687AC8"]
+name = "sub_82687AC8"
+
+[entrypoint.functions."0x82689F58"]
+name = "sub_82689F58"
+
+[entrypoint.functions."0x8268DAE0"]
+name = "sub_8268DAE0"
+
+[entrypoint.functions."0x8268DF40"]
+name = "sub_8268DF40"
+
+[entrypoint.functions."0x8268E25C"]
+name = "sub_8268E25C"
+
+[entrypoint.functions."0x82692F70"]
+name = "sub_82692F70"
+
+[entrypoint.functions."0x8269350C"]
+name = "sub_8269350C"
+
+[entrypoint.functions."0x82694B14"]
+name = "sub_82694B14"
+
+[entrypoint.functions."0x82695828"]
+name = "sub_82695828"
+
+[entrypoint.functions."0x8269623C"]
+name = "sub_8269623C"
+
+[entrypoint.functions."0x82697780"]
+name = "sub_82697780"
+
+[entrypoint.functions."0x82697950"]
+name = "sub_82697950"
+
+[entrypoint.functions."0x82697978"]
+name = "sub_82697978"
+
+[entrypoint.functions."0x826979A0"]
+name = "sub_826979A0"
+
+[entrypoint.functions."0x826979C8"]
+name = "sub_826979C8"
+
+[entrypoint.functions."0x82697DE8"]
+name = "sub_82697DE8"
+
+[entrypoint.functions."0x8269D84C"]
+name = "sub_8269D84C"
+
+[entrypoint.functions."0x8269DD24"]
+name = "sub_8269DD24"
+
+[entrypoint.functions."0x826AF668"]
+name = "sub_826AF668"
+
+[entrypoint.functions."0x826B9D60"]
+name = "sub_826B9D60"
+
+[entrypoint.functions."0x826BFFFC"]
+name = "sub_826BFFFC"
+
+[entrypoint.functions."0x826D64A4"]
+name = "sub_826D64A4"
+
+[entrypoint.functions."0x826D6A0C"]
+name = "sub_826D6A0C"
+
+[entrypoint.functions."0x826D79E8"]
+name = "sub_826D79E8"
+
+[entrypoint.functions."0x826D87F8"]
+name = "sub_826D87F8"
+
+[entrypoint.functions."0x826D8EA8"]
+name = "sub_826D8EA8"
+
+[entrypoint.functions."0x826DD2FC"]
+name = "sub_826DD2FC"
+
+[entrypoint.functions."0x826E0284"]
+name = "sub_826E0284"
+
+[entrypoint.functions."0x826E1184"]
+name = "sub_826E1184"
+
+[entrypoint.functions."0x826E1428"]
+name = "sub_826E1428"
+
+[entrypoint.functions."0x826E5F14"]
+name = "sub_826E5F14"
+
+[entrypoint.functions."0x826E84DC"]
+name = "sub_826E84DC"
+
+[entrypoint.functions."0x827009F4"]
+name = "sub_827009F4"
+
+[entrypoint.functions."0x82702984"]
+name = "sub_82702984"
+
+[entrypoint.functions."0x82704B94"]
+name = "sub_82704B94"
+
+[entrypoint.functions."0x8270FD40"]
+name = "sub_8270FD40"
+
+[entrypoint.functions."0x82710054"]
+name = "sub_82710054"
+
+[entrypoint.functions."0x82719638"]
+name = "sub_82719638"
+
+[entrypoint.functions."0x8271B630"]
+name = "sub_8271B630"
+
+[entrypoint.functions."0x82723948"]
+name = "sub_82723948"
+
+[entrypoint.functions."0x827268C4"]
+name = "sub_827268C4"
+
+[entrypoint.functions."0x82726918"]
+name = "sub_82726918"
+
+[entrypoint.functions."0x82726928"]
+name = "sub_82726928"
+
+[entrypoint.functions."0x82727324"]
+name = "sub_82727324"
+
+[entrypoint.functions."0x82728AB8"]
+name = "sub_82728AB8"
+
+[entrypoint.functions."0x82728AD8"]
+name = "sub_82728AD8"
+
+[entrypoint.functions."0x82728AE8"]
+name = "sub_82728AE8"
+
+[entrypoint.functions."0x82728AF8"]
+name = "sub_82728AF8"
+
+[entrypoint.functions."0x82728B14"]
+name = "sub_82728B14"
+
+[entrypoint.functions."0x82728B24"]
+name = "sub_82728B24"
+
+[entrypoint.functions."0x82729024"]
+name = "sub_82729024"
+
+[entrypoint.functions."0x82729034"]
+name = "sub_82729034"
+
+[entrypoint.functions."0x82729040"]
+name = "sub_82729040"
+
+[entrypoint.functions."0x827294A0"]
+name = "sub_827294A0"
+
+[entrypoint.functions."0x82729558"]
+name = "sub_82729558"
+
+[entrypoint.functions."0x82729568"]
+name = "sub_82729568"
+
+[entrypoint.functions."0x82729620"]
+name = "sub_82729620"
+
+[entrypoint.functions."0x827296B8"]
+name = "sub_827296B8"
+
+[entrypoint.functions."0x827296C8"]
+name = "sub_827296C8"
+
+[entrypoint.functions."0x8272B5C8"]
+name = "sub_8272B5C8"
+
+[entrypoint.functions."0x8272E650"]
+name = "sub_8272E650"
+
+[entrypoint.functions."0x82730A18"]
+name = "sub_82730A18"
+
+[entrypoint.functions."0x82730B54"]
+name = "sub_82730B54"
+
+[entrypoint.functions."0x827318BC"]
+name = "sub_827318BC"
+
+[entrypoint.functions."0x82738D88"]
+name = "sub_82738D88"
+
+[entrypoint.functions."0x82739D40"]
+name = "sub_82739D40"
+
+[entrypoint.functions."0x8273AEB0"]
+name = "sub_8273AEB0"
+
+[entrypoint.functions."0x8273B8D4"]
+name = "sub_8273B8D4"
+
+[entrypoint.functions."0x8273D298"]
+name = "sub_8273D298"
+
+[entrypoint.functions."0x827400A0"]
+name = "sub_827400A0"
+
+[entrypoint.functions."0x827426A4"]
+name = "sub_827426A4"
+
+[entrypoint.functions."0x82742848"]
+name = "sub_82742848"
+
+[entrypoint.functions."0x827428A4"]
+name = "sub_827428A4"
+
+[entrypoint.functions."0x82743D9C"]
+name = "sub_82743D9C"
+
+[entrypoint.functions."0x82743E4C"]
+name = "sub_82743E4C"
+
+[entrypoint.functions."0x82743E5C"]
+name = "sub_82743E5C"
+
+[entrypoint.functions."0x82765F20"]
+name = "sub_82765F20"
+
+[entrypoint.functions."0x8276AF18"]
+name = "sub_8276AF18"
+
+[entrypoint.functions."0x82770004"]
+name = "sub_82770004"
+
+[entrypoint.functions."0x8279A948"]
+name = "sub_8279A948"
+
+[entrypoint.functions."0x827BE114"]
+name = "sub_827BE114"
+
+[entrypoint.functions."0x827C3ADC"]
+name = "sub_827C3ADC"
+
+[entrypoint.functions."0x827D0518"]
+name = "sub_827D0518"
+
+[entrypoint.functions."0x827D2D14"]
+name = "sub_827D2D14"
+
+[entrypoint.functions."0x827D4C0C"]
+name = "sub_827D4C0C"
+
+[entrypoint.functions."0x827D551C"]
+name = "sub_827D551C"
+
+[entrypoint.functions."0x827D57D0"]
+name = "sub_827D57D0"
+
+[entrypoint.functions."0x827D5FF0"]
+name = "sub_827D5FF0"
+
+[entrypoint.functions."0x827DD4AC"]
+name = "sub_827DD4AC"
+
+[entrypoint.functions."0x827E72D0"]
+name = "sub_827E72D0"
+
+[entrypoint.functions."0x827E75C4"]
+name = "sub_827E75C4"
+
+[entrypoint.functions."0x827F0014"]
+name = "sub_827F0014"
+
+[entrypoint.functions."0x827F1224"]
+name = "sub_827F1224"
+
+[entrypoint.functions."0x827F1D88"]
+name = "sub_827F1D88"
+
+[entrypoint.functions."0x827F3C20"]
+name = "sub_827F3C20"
+
+[entrypoint.functions."0x827FB698"]
+name = "sub_827FB698"
+
+[entrypoint.functions."0x827FB82C"]
+name = "sub_827FB82C"
+
+[entrypoint.functions."0x827FE98C"]
+name = "sub_827FE98C"
+
+[entrypoint.functions."0x827FF460"]
+name = "sub_827FF460"
+
+[entrypoint.functions."0x827FF89C"]
+name = "sub_827FF89C"
+
+[entrypoint.functions."0x8281BC00"]
+name = "sub_8281BC00"
+
+[entrypoint.functions."0x82829EC8"]
+name = "sub_82829EC8"
+
+[entrypoint.functions."0x82829F34"]
+name = "sub_82829F34"
+
+[entrypoint.functions."0x82829F9C"]
+name = "sub_82829F9C"
+
+[entrypoint.functions."0x82829FFC"]
+name = "sub_82829FFC"
+
+[entrypoint.functions."0x8282A198"]
+name = "sub_8282A198"
+
+[entrypoint.functions."0x8282DD38"]
+name = "sub_8282DD38"
+
+[entrypoint.functions."0x82834E54"]
+name = "sub_82834E54"
+
+[entrypoint.functions."0x8283959C"]
+name = "sub_8283959C"
+
+[entrypoint.functions."0x82840100"]
+name = "sub_82840100"
+
+[entrypoint.functions."0x828413C4"]
+name = "sub_828413C4"
+
+[entrypoint.functions."0x8284168C"]
+name = "sub_8284168C"
+
+[entrypoint.functions."0x82848684"]
+name = "sub_82848684"
+
+[entrypoint.functions."0x82848F34"]
+name = "sub_82848F34"
+
+[entrypoint.functions."0x828491B0"]
+name = "sub_828491B0"
+
+[entrypoint.functions."0x82849960"]
+name = "sub_82849960"
+
+[entrypoint.functions."0x82850040"]
+name = "sub_82850040"
+
+[entrypoint.functions."0x82854F7C"]
+name = "sub_82854F7C"
+
+[entrypoint.functions."0x8285DCF8"]
+name = "sub_8285DCF8"
+
+[entrypoint.functions."0x82860740"]
+name = "sub_82860740"
+
+[entrypoint.functions."0x8286685C"]
+name = "sub_8286685C"
+
+[entrypoint.functions."0x82867240"]
+name = "sub_82867240"
+
+[entrypoint.functions."0x828674D8"]
+name = "sub_828674D8"
+
+[entrypoint.functions."0x82868430"]
+name = "sub_82868430"
+
+[entrypoint.functions."0x82868710"]
+name = "sub_82868710"
+
+[entrypoint.functions."0x8286A330"]
+name = "sub_8286A330"
+
+[entrypoint.functions."0x8286A420"]
+name = "sub_8286A420"
+
+[entrypoint.functions."0x8286EE3C"]
+name = "sub_8286EE3C"
+
+[entrypoint.functions."0x82870B4C"]
+name = "sub_82870B4C"
+
+[entrypoint.functions."0x82870F78"]
+name = "sub_82870F78"
+
+[entrypoint.functions."0x8287BE3C"]
+name = "sub_8287BE3C"
+
+[entrypoint.functions."0x8287BE70"]
+name = "sub_8287BE70"
+
+[entrypoint.functions."0x8287BE78"]
+name = "sub_8287BE78"
+
+[entrypoint.functions."0x8287C164"]
+name = "sub_8287C164"
+
+[entrypoint.functions."0x8287C28C"]
+name = "sub_8287C28C"
+
+[entrypoint.functions."0x8287C2EC"]
+name = "sub_8287C2EC"
+
+[entrypoint.functions."0x8287C2F8"]
+name = "sub_8287C2F8"
+
+[entrypoint.functions."0x8287EE04"]
+name = "sub_8287EE04"
+
+[entrypoint.functions."0x8287FED8"]
+name = "sub_8287FED8"
+
+[entrypoint.functions."0x8289285C"]
+name = "sub_8289285C"
+
+[entrypoint.functions."0x828E8E70"]
+name = "sub_828E8E70"
+
+[entrypoint.functions."0x8290BC30"]
+name = "sub_8290BC30"
+
+[entrypoint.functions."0x82914494"]
+name = "sub_82914494"
+
+[entrypoint.functions."0x8292573C"]
+name = "sub_8292573C"
+
+[entrypoint.functions."0x82925984"]
+name = "sub_82925984"
+
+[entrypoint.functions."0x82942270"]
+name = "sub_82942270"
+
+[entrypoint.functions."0x8294248C"]
+name = "sub_8294248C"
+
+[entrypoint.functions."0x82943030"]
+name = "sub_82943030"
+
+[entrypoint.functions."0x82945B00"]
+name = "sub_82945B00"
+
+[entrypoint.functions."0x82945BF4"]
+name = "sub_82945BF4"
+
+[entrypoint.functions."0x82945C04"]
+name = "sub_82945C04"
+
+[entrypoint.functions."0x8296A634"]
+name = "sub_8296A634"
+
+[entrypoint.functions."0x8296ABDC"]
+name = "sub_8296ABDC"
+
+[entrypoint.functions."0x8296B168"]
+name = "sub_8296B168"
+
+[entrypoint.functions."0x829EFDDC"]
+name = "sub_829EFDDC"
+
+[entrypoint.functions."0x829F0008"]
+name = "sub_829F0008"
+
+[entrypoint.functions."0x829F0010"]
+name = "sub_829F0010"
+
+[entrypoint.functions."0x829F0014"]
+name = "sub_829F0014"
+
+[entrypoint.functions."0x829F001C"]
+name = "sub_829F001C"
+
+[entrypoint.functions."0x829F0028"]
+name = "sub_829F0028"
+
+[entrypoint.functions."0x829F0030"]
+name = "sub_829F0030"
+
+[entrypoint.functions."0x829F003C"]
+name = "sub_829F003C"
+
+[entrypoint.functions."0x829F0044"]
+name = "sub_829F0044"
