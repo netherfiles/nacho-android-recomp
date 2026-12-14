@@ -213,10 +213,18 @@ int RunAndroidApp(int argc, char** argv) {
   }
   rex::cvar::SetFlagByName("log_level", "debug");
   rex::cvar::SetFlagByName("log_flush_interval", "1");
+  rex::cvar::SetFlagByName("log_max_file_size_mb", "20");
+  // Bring-up: the guest currently dereferences a null object at +0x4 during
+  // loading. Mapping the first 64 KiB as readable/writable zeroes lets that
+  // read complete instead of fault-looping on the loading frame; the
+  // NACHO_UNREGISTERED log still identifies the skipped function/caller that
+  // produced the null pointer so this can be removed once that is fixed.
+  rex::cvar::SetFlagByName("protect_zero", "false");
 
   rex::InitLoggingEarly();
 
-  REXLOG_INFO("android_main: app={} lib_dir={}", kAppIdentifier, lib_dir);
+  REXLOG_INFO("android_main: app={} lib_dir={} protect_zero={}", kAppIdentifier, lib_dir,
+              rex::cvar::GetFlagByName("protect_zero"));
   REXLOG_INFO("android_main: game data dir={}", game_data);
 
   if (game_data.empty()) {

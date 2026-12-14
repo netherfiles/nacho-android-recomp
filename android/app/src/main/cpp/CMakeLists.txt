@@ -37,6 +37,24 @@ set(SDL_JOYSTICK ON CACHE BOOL "" FORCE)
 set(SDL_SENSOR ON CACHE BOOL "" FORCE)
 set(SDL_POWER ON CACHE BOOL "" FORCE)
 
+# Nacho bring-up patches (null-fault recovery, unregistered-function logging,
+# spam limits). Applied here, at configure time, so the workflow file itself
+# does not need to change; the script is idempotent and fails loudly if the
+# pinned SDK anchors move.
+find_program(NACHO_PYTHON3 NAMES python3 REQUIRED)
+execute_process(
+    COMMAND "${NACHO_PYTHON3}" "${REX_PROJECT_ROOT}/tools/patch_rexglue.py"
+            "${REXSDK_DIR}"
+    WORKING_DIRECTORY "${REX_PROJECT_ROOT}"
+    RESULT_VARIABLE NACHO_PATCH_RESULT
+    OUTPUT_VARIABLE NACHO_PATCH_OUTPUT
+    ERROR_VARIABLE NACHO_PATCH_ERROR)
+message(STATUS "${NACHO_PATCH_OUTPUT}")
+if(NOT NACHO_PATCH_RESULT EQUAL 0)
+    message(FATAL_ERROR
+        "tools/patch_rexglue.py failed (${NACHO_PATCH_RESULT}): ${NACHO_PATCH_ERROR}")
+endif()
+
 add_subdirectory("${REXSDK_DIR}" rexglue EXCLUDE_FROM_ALL)
 
 # The SDK comments the USB camera imports out. This game needs them.
