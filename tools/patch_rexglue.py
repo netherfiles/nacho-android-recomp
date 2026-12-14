@@ -800,39 +800,135 @@ void ExceptionHandler::Install"""
     print(f"patched: {path}")
 
 
-def patch_present_counter(sdk: pathlib.Path) -> None:
-    """Count presented frames for the FPS overlay (GameActivity).
+def patch_present_pacing(sdk: pathlib.Path) -> None:
+    """Frame pacing (FPS cap), present counter and frame generation.
 
-    Defines `nacho_present_count` in the runtime; main.cpp reads it via
-    dlsym. Optional diagnostics, so a moved anchor only warns instead of
-    failing the build (the overlay then shows FPS as unavailable).
+    Run #42 diagnosis: with MAILBOX and no cap the menu presented at
+    145-270 fps, cooking the phone before gameplay even started, and
+    gameplay then throttled to 12-25 fps. This patch adds, in
+    Presenter::PaintAndPresent (the single funnel for guest presents):
+
+      - `nacho_fps_cap` (atomic int, default 60, 0 = unlimited): the
+        present thread sleeps until the next frame deadline before
+        presenting, back-pressuring the guest instead of spinning.
+        main.cpp sets it from nacho-options.txt via dlsym.
+      - `nacho_present_count`: every presented frame (overlay + log).
+      - `nacho_frame_gen` (1 = off, 2 = 2x): after a real frame, one
+        duplicate present of the same guest output is inserted half an
+        interval later (duplication pacing). This is NOT interpolation:
+        there are no motion vectors and no previous-frame blend in this
+        present path, so the generated frame is identical to the real
+        one. It only evens out present cadence on high-refresh panels;
+        `nacho_generated_count` keeps the log honest about real fps.
+
+    Optional performance feature, so a moved anchor only warns instead
+    of failing the build (the game then runs uncapped, as before).
     """
     presenter = sdk / "src/ui/presenter.cpp"
     if not presenter.is_file():
-        print(f"warning: {presenter} not found, FPS counter skipped")
+        print(f"warning: {presenter} not found, present pacing skipped")
         return
     text = presenter.read_text()
-    if "nacho_present_count" in text:
+    if "NACHO_PACING" in text:
         print(f"already patched: {presenter}")
         return
     anchor = "  PaintResult result = PaintAndPresentImpl(execute_ui_drawers);\n"
     if anchor not in text or "#include <atomic>" not in text:
-        print(f"warning: present anchor moved in {presenter}, FPS counter skipped")
+        print(f"warning: present anchor moved in {presenter}, pacing skipped")
         return
-    text = text.replace(
-        "#include <atomic>\n",
-        "#include <atomic>\n\n"
-        "// NACHO_FPS: frames presented, read by the Android FPS overlay.\n"
-        'extern "C" std::atomic<unsigned long long> nacho_present_count{0};\n',
-        1)
-    text = text.replace(
-        anchor,
-        anchor
+
+    globals_cpp = r"""
+// NACHO_PACING: FPS cap + frame generation + present counters, set by
+// main.cpp from nacho-options.txt via dlsym. See tools/patch_rexglue.py.
+extern "C" std::atomic<unsigned long long> nacho_present_count{0};
+extern "C" std::atomic<unsigned long long> nacho_generated_count{0};
+extern "C" std::atomic<int> nacho_fps_cap{60};
+extern "C" std::atomic<int> nacho_frame_gen{1};
+namespace {
+std::mutex nacho_pacing_mutex;
+std::chrono::steady_clock::time_point nacho_next_deadline{};
+// Sleep until the next guest-frame deadline for the configured cap.
+// Returns the frame interval (zero when uncapped). Deadlines that fall
+// far behind (loading hitch, pause) reset instead of bursting to catch
+// up, which would just re-cook the phone.
+std::chrono::steady_clock::duration NachoPaceGuestFrame() {
+  const int cap = nacho_fps_cap.load(std::memory_order_relaxed);
+  if (cap <= 0) {
+    return std::chrono::steady_clock::duration::zero();
+  }
+  const auto interval =
+      std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+          std::chrono::duration<double>(1.0 / cap));
+  std::lock_guard<std::mutex> lock(nacho_pacing_mutex);
+  const auto now = std::chrono::steady_clock::now();
+  if (nacho_next_deadline < now - interval) {
+    nacho_next_deadline = now;
+  }
+  if (nacho_next_deadline > now) {
+    std::this_thread::sleep_until(nacho_next_deadline);
+  }
+  nacho_next_deadline += interval;
+  return interval;
+}
+}  // namespace
+"""
+    if "nacho_present_count" in text:
+        # Upgrade the run #40 counter-only patch in place.
+        old_decl = ("// NACHO_FPS: frames presented, read by the Android FPS overlay.\n"
+                    'extern "C" std::atomic<unsigned long long> nacho_present_count{0};\n')
+        if old_decl not in text:
+            print(f"warning: old counter decl moved in {presenter}, pacing skipped")
+            return
+        text = text.replace(old_decl, globals_cpp.lstrip("\n"), 1)
+        old_count = (anchor
+                     + "  if (result == PaintResult::kPresented ||\n"
+                     + "      result == PaintResult::kPresentedSuboptimal) {\n"
+                     + "    nacho_present_count.fetch_add(1, std::memory_order_relaxed);\n"
+                     + "  }\n")
+        if old_count not in text:
+            print(f"warning: old counter block moved in {presenter}, pacing skipped")
+            return
+        text = text.replace(old_count, anchor, 1)
+    else:
+        text = text.replace("#include <atomic>\n",
+                            "#include <atomic>\n" + globals_cpp, 1)
+    for include in ("<chrono>", "<mutex>", "<thread>"):
+        if f"#include {include}" not in text:
+            text = text.replace("#include <atomic>\n",
+                                f"#include <atomic>\n#include {include}\n", 1)
+
+    paced = (
+        "  const auto nacho_interval = NachoPaceGuestFrame();  // NACHO_PACING\n"
+        + anchor
         + "  if (result == PaintResult::kPresented ||\n"
         + "      result == PaintResult::kPresentedSuboptimal) {\n"
         + "    nacho_present_count.fetch_add(1, std::memory_order_relaxed);\n"
-        + "  }\n",
-        1)
+        + "    // NACHO_PACING frame generation 2x: duplicate present of the\n"
+        + "    // same guest output half an interval later. Duplication\n"
+        + "    // pacing only - no motion vectors, no blend (see patch).\n"
+        + "    static std::atomic<long long> nacho_last_present_ns{0};\n"
+        + "    const long long nacho_now_ns =\n"
+        + "        std::chrono::duration_cast<std::chrono::nanoseconds>(\n"
+        + "            std::chrono::steady_clock::now().time_since_epoch())\n"
+        + "            .count();\n"
+        + "    const long long nacho_since_last_ns = nacho_now_ns -\n"
+        + "        nacho_last_present_ns.exchange(nacho_now_ns);\n"
+        + "    if (nacho_frame_gen.load(std::memory_order_relaxed) >= 2 && nacho_since_last_ns > 0 &&\n"
+        + "        nacho_since_last_ns < std::chrono::duration_cast<\n"
+        + "            std::chrono::nanoseconds>(nacho_interval * 3 / 2)\n"
+        + "                .count() &&\n"
+        + "        nacho_interval.count() > 0) {\n"
+        + "      std::this_thread::sleep_for(nacho_interval / 2);\n"
+        + "      const PaintResult nacho_dup =\n"
+        + "          PaintAndPresentImpl(execute_ui_drawers);\n"
+        + "      if (nacho_dup == PaintResult::kPresented ||\n"
+        + "          nacho_dup == PaintResult::kPresentedSuboptimal) {\n"
+        + "        nacho_present_count.fetch_add(1, std::memory_order_relaxed);\n"
+        + "        nacho_generated_count.fetch_add(1, std::memory_order_relaxed);\n"
+        + "      }\n"
+        + "    }\n"
+        + "  }\n")
+    text = text.replace(anchor, paced, 1)
     presenter.write_text(text)
     print(f"patched: {presenter}")
 
@@ -1066,6 +1162,10 @@ void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
               std::fwrite(data.data(), 1, data.size(), file) == data.size();
           std::fclose(file);
           if (written) {
+            {
+              std::lock_guard<std::mutex> lock(nacho_vk_cache_lock_);
+              nacho_vk_cache_seed_ = data;
+            }
             std::error_code ec;
             std::filesystem::rename(tmp_path, path, ec);
             if (!ec) {
@@ -1117,11 +1217,12 @@ void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
       nacho_vk_cache_path_ = nacho_cache_path;
       nacho_vk_cache_seed_ = std::move(nacho_seed);
     }
-    if (!nacho_vk_cache_seed_.empty()) {
-      REXGPU_INFO("NACHO_VK_PIPELINE_CACHE: loaded {} bytes from {}",
-                  nacho_vk_cache_seed_.size(),
-                  rex::path_to_utf8(nacho_cache_path));
-    }
+    // Always log: run #42 had no line at all, which was indistinguishable
+    // from the patch not running (it was a first launch with no blob yet,
+    // and the log was captured mid-session, before the shutdown save).
+    REXGPU_INFO("NACHO_VK_PIPELINE_CACHE: seed {} bytes from {}",
+                nacho_vk_cache_seed_.size(),
+                rex::path_to_utf8(nacho_cache_path));
   }
 '''
     text = text.replace(anchor, anchor + load_seed, 1)
@@ -1168,7 +1269,7 @@ def main() -> int:
     patch_xma(sdk)
     patch_exception_handler(sdk)
     patch_host_stack(sdk)
-    patch_present_counter(sdk)
+    patch_present_pacing(sdk)
     patch_avatar_exports(sdk)
     patch_vulkan_pipeline_cache(sdk)
     fix_generated_gotos(pathlib.Path.cwd())

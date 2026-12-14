@@ -70,6 +70,60 @@ std::string GetGameDataPath() {
   return g_game_data_path;
 }
 
+// Launcher options (MainActivity writes nacho-options.txt in the game
+// folder; SharedPreferences is the UI-side copy). Read once at startup:
+// resolution_scale needs a restart in the SDK anyway, and fps_cap /
+// frame_gen are applied to the presenter globals before the app starts.
+struct NachoOptions {
+  int fps_cap = 60;          // 0 = unlimited
+  int resolution_scale = 1;  // integer draw scale: 1=720p 2=1440p 3=2160p
+  int frame_gen = 1;         // 1 = off, 2 = duplication pacing 2x
+};
+
+NachoOptions ReadNachoOptions(const std::string& game_data) {
+  NachoOptions options;
+  if (game_data.empty()) {
+    return options;
+  }
+  const std::string path = game_data + "/nacho-options.txt";
+  FILE* file = std::fopen(path.c_str(), "r");
+  if (!file) {
+    return options;
+  }
+  char line[128];
+  while (std::fgets(line, sizeof(line), file)) {
+    int value = 0;
+    if (std::sscanf(line, "fps_cap=%d", &value) == 1) {
+      options.fps_cap = value;
+    } else if (std::sscanf(line, "resolution_scale=%d", &value) == 1) {
+      options.resolution_scale = value;
+    } else if (std::sscanf(line, "frame_gen=%d", &value) == 1) {
+      options.frame_gen = value;
+    }
+  }
+  std::fclose(file);
+  if (options.fps_cap < 0 || options.fps_cap > 240) options.fps_cap = 60;
+  if (options.resolution_scale < 1 || options.resolution_scale > 3) {
+    options.resolution_scale = 1;
+  }
+  if (options.frame_gen != 2) options.frame_gen = 1;
+  return options;
+}
+
+// The pacing globals live in librexruntime (NACHO_PACING patch in
+// tools/patch_rexglue.py); resolve via dlsym so a missing symbol just
+// leaves the presenter defaults (cap 60, frame gen off).
+void ApplyPacingOptions(const NachoOptions& options) {
+  if (auto* cap = static_cast<std::atomic<int>*>(
+          dlsym(RTLD_DEFAULT, "nacho_fps_cap"))) {
+    cap->store(options.fps_cap, std::memory_order_relaxed);
+  }
+  if (auto* gen = static_cast<std::atomic<int>*>(
+          dlsym(RTLD_DEFAULT, "nacho_frame_gen"))) {
+    gen->store(options.frame_gen, std::memory_order_relaxed);
+  }
+}
+
 void WriteRaw(int fd, const char* text) {
   if (fd < 0 || !text) {
     return;
@@ -179,8 +233,12 @@ void InstallLateDiagnostics() {
   std::thread([]() {
     auto* counter = static_cast<std::atomic<unsigned long long>*>(
         dlsym(RTLD_DEFAULT, "nacho_present_count"));
+    auto* generated = static_cast<std::atomic<unsigned long long>*>(
+        dlsym(RTLD_DEFAULT, "nacho_generated_count"));
     unsigned long long last_frames =
         counter ? counter->load(std::memory_order_relaxed) : 0;
+    unsigned long long last_generated =
+        generated ? generated->load(std::memory_order_relaxed) : 0;
     for (int i = 1;; ++i) {
       std::this_thread::sleep_for(std::chrono::seconds(10));
       long rss_kb = -1;
@@ -200,14 +258,23 @@ void InstallLateDiagnostics() {
             counter ? counter->load(std::memory_order_relaxed) : 0;
       }
       double fps = -1.0;
+      double gen_fps = 0.0;
       if (counter && !counter_just_found) {
         const unsigned long long frames =
             counter->load(std::memory_order_relaxed);
-        fps = static_cast<double>(frames - last_frames) / 10.0;
+        const unsigned long long gen_frames =
+            generated ? generated->load(std::memory_order_relaxed)
+                      : last_generated;
+        gen_fps = static_cast<double>(gen_frames - last_generated) / 10.0;
+        // fps_avg is REAL guest frames; generated duplicates are apart.
+        fps = static_cast<double>((frames - last_frames) -
+                                  (gen_frames - last_generated)) /
+              10.0;
         last_frames = frames;
+        last_generated = gen_frames;
       }
-      REXLOG_INFO("nacho perf t={}s fps_avg={:.1f} rss={}MB", i * 10, fps,
-                  rss_kb / 1024);
+      REXLOG_INFO("nacho perf t={}s fps_avg={:.1f} gen_fps={:.1f} rss={}MB",
+                  i * 10, fps, gen_fps, rss_kb / 1024);
     }
   }).detach();
 }
@@ -337,12 +404,25 @@ int RunAndroidApp(int argc, char** argv) {
   // the null-fault recovery: both only execute on a fault/unregistered
   // call, so their steady-state cost is zero.
   rex::cvar::SetFlagByName("protect_zero", "false");
+  // Launcher options: FPS cap + frame generation go to the presenter
+  // pacing globals; resolution is the SDK's integer draw scale (the
+  // guest renders 1280x720, so 1=720p, 2=2560x1440, 3=3840x2160; the
+  // SDK has no fractional/downscale option). Present mode: forbid
+  // IMMEDIATE (tearing + spin), keep MAILBOX under the pacing cap.
+  const NachoOptions options = ReadNachoOptions(game_data);
+  ApplyPacingOptions(options);
+  rex::cvar::SetFlagByName("resolution_scale",
+                           std::to_string(options.resolution_scale));
+  rex::cvar::SetFlagByName("vulkan_allow_present_mode_immediate", "false");
+  rex::cvar::SetFlagByName("vsync", "true");
 
   rex::InitLoggingEarly();
 
   REXLOG_INFO("android_main: app={} lib_dir={} protect_zero={}", kAppIdentifier, lib_dir,
               rex::cvar::GetFlagByName("protect_zero"));
   REXLOG_INFO("android_main: game data dir={}", game_data);
+  REXLOG_INFO("nacho options fps_cap={} resolution_scale={} frame_gen={}",
+              options.fps_cap, options.resolution_scale, options.frame_gen);
 
   if (game_data.empty()) {
     REXLOG_ERROR("android_main: no game data directory");
