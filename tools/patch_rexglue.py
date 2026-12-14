@@ -420,6 +420,53 @@ def patch_xma(sdk: pathlib.Path) -> None:
     replace_once(path, old, new, "NACHO_XMA_LOG_LIMIT")
 
 
+def fix_generated_gotos(root: pathlib.Path) -> None:
+    """Turn cross-function gotos in generated code into tail calls.
+
+    Registering every pointer-called address splits some original
+    functions at loop heads. The codegen then emits `goto loc_<addr>`
+    in the parent even though that label now lives in the split-off
+    function, which does not compile. The target is a registered
+    function, so a tail call preserves the semantics.
+    """
+    import re
+
+    gen = root / "generated/default"
+    if not gen.is_dir():
+        print(f"no generated code at {gen}, skipping goto fix")
+        return
+    fixed = 0
+    for path in sorted(gen.glob("dcc_recomp.*.cpp")):
+        text = path.read_text()
+        starts = [m.start() for m in re.finditer(r"DEFINE_REX_FUNC\(\w+\) \{", text)]
+        if not starts:
+            continue
+        starts.append(len(text))
+        out = [text[: starts[0]]]
+        changed = False
+        decls = []
+        for i in range(len(starts) - 1):
+            body = text[starts[i] : starts[i + 1]]
+            labels = set(re.findall(r"^\s*(loc_[0-9A-Fa-f]+):", body, re.M))
+
+            def repl(m: "re.Match[str]") -> str:
+                nonlocal changed, fixed
+                label = m.group(1)
+                if label in labels:
+                    return m.group(0)
+                changed = True
+                fixed += 1
+                decls.append(f"DECLARE_REX_FUNC(sub_{label[4:]});")
+                return f"sub_{label[4:]}(ctx, base); return;"
+
+            out.append(re.sub(r"goto (loc_[0-9A-Fa-f]+);", repl, body))
+        if changed:
+            header = "\n".join(sorted(set(decls))) + "\n"
+            path.write_text(out[0] + header + "".join(out[1:]))
+            print(f"fixed cross-function gotos in {path.name}")
+    print(f"cross-function goto fix: {fixed} replaced")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <rexglue-sdk-dir>", file=sys.stderr)
@@ -432,6 +479,7 @@ def main() -> int:
     patch_mmio_handler(sdk)
     patch_xmemory(sdk)
     patch_xma(sdk)
+    fix_generated_gotos(pathlib.Path.cwd())
     print("Nacho ReXGlue patches applied")
     return 0
 
