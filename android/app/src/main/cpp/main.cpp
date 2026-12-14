@@ -372,6 +372,19 @@ Java_com_nacho_recomp_GameActivity_nativeSetPaths(JNIEnv* env, jclass,
   SetHostPaths(std::move(value));
 }
 
+// Frames presented so far, for the FPS overlay in GameActivity. The counter
+// lives in librexruntime (added by tools/patch_rexglue.py); resolved with
+// dlsym so a missing symbol degrades to -1 instead of failing to link/load.
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_nacho_recomp_GameActivity_nativePresentCount(JNIEnv*, jclass) {
+  static auto* counter = static_cast<std::atomic<unsigned long long>*>(
+      dlsym(RTLD_DEFAULT, "nacho_present_count"));
+  if (!counter) {
+    return -1;
+  }
+  return static_cast<jlong>(counter->load(std::memory_order_relaxed));
+}
+
 REX_DEFINE_APP(dcc, DccAndroidApp::Create);
 
 int main(int argc, char* argv[]) {

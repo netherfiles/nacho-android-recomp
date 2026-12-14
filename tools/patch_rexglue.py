@@ -800,6 +800,43 @@ void ExceptionHandler::Install"""
     print(f"patched: {path}")
 
 
+def patch_present_counter(sdk: pathlib.Path) -> None:
+    """Count presented frames for the FPS overlay (GameActivity).
+
+    Defines `nacho_present_count` in the runtime; main.cpp reads it via
+    dlsym. Optional diagnostics, so a moved anchor only warns instead of
+    failing the build (the overlay then shows FPS as unavailable).
+    """
+    presenter = sdk / "src/ui/presenter.cpp"
+    if not presenter.is_file():
+        print(f"warning: {presenter} not found, FPS counter skipped")
+        return
+    text = presenter.read_text()
+    if "nacho_present_count" in text:
+        print(f"already patched: {presenter}")
+        return
+    anchor = "  PaintResult result = PaintAndPresentImpl(execute_ui_drawers);\n"
+    if anchor not in text or "#include <atomic>" not in text:
+        print(f"warning: present anchor moved in {presenter}, FPS counter skipped")
+        return
+    text = text.replace(
+        "#include <atomic>\n",
+        "#include <atomic>\n\n"
+        "// NACHO_FPS: frames presented, read by the Android FPS overlay.\n"
+        'extern "C" std::atomic<unsigned long long> nacho_present_count{0};\n',
+        1)
+    text = text.replace(
+        anchor,
+        anchor
+        + "  if (result == PaintResult::kPresented ||\n"
+        + "      result == PaintResult::kPresentedSuboptimal) {\n"
+        + "    nacho_present_count.fetch_add(1, std::memory_order_relaxed);\n"
+        + "  }\n",
+        1)
+    presenter.write_text(text)
+    print(f"patched: {presenter}")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <rexglue-sdk-dir>", file=sys.stderr)
@@ -814,6 +851,7 @@ def main() -> int:
     patch_xma(sdk)
     patch_exception_handler(sdk)
     patch_host_stack(sdk)
+    patch_present_counter(sdk)
     fix_generated_gotos(pathlib.Path.cwd())
     print("Nacho ReXGlue patches applied")
     return 0

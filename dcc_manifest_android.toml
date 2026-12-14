@@ -12099,3 +12099,53 @@ name = "sub_827DF6A8"
 
 [entrypoint.functions."0x827DF704"]
 name = "sub_827DF704"
+
+# Thunks de vtable (lwz r12,0(r4); lwz r11,off(r12); mtctr; bctr) que a
+# varredura anterior nao achou porque o endereco e calculado em runtime
+# (sem ponteiro estatico nem lis/addi). 0x8226F0E8 foi visto no log do
+# aparelho ao entrar na partida (run #39): pulado pelo dispatcher, o Lua
+# quebrou com PANIC. Varredura por padrao na imagem achou estes 11 no total.
+
+[entrypoint.functions."0x821A9558"]
+name = "sub_821A9558"
+size = 0x10
+
+[entrypoint.functions."0x82202E78"]
+name = "sub_82202E78"
+size = 0x10
+
+[entrypoint.functions."0x82202FA8"]
+name = "sub_82202FA8"
+size = 0x10
+
+[entrypoint.functions."0x82202FC8"]
+name = "sub_82202FC8"
+size = 0x10
+
+[entrypoint.functions."0x82203038"]
+name = "sub_82203038"
+size = 0x10
+
+[entrypoint.functions."0x82203058"]
+name = "sub_82203058"
+size = 0x10
+
+[entrypoint.functions."0x82203080"]
+name = "sub_82203080"
+size = 0x10
+
+[entrypoint.functions."0x82203090"]
+name = "sub_82203090"
+size = 0x10
+
+[entrypoint.functions."0x8220BBA0"]
+name = "sub_8220BBA0"
+size = 0x10
+
+[entrypoint.functions."0x82231308"]
+name = "sub_82231308"
+size = 0x10
+
+[entrypoint.functions."0x8226F0E8"]
+name = "sub_8226F0E8"
+size = 0x10
