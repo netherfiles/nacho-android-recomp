@@ -14,11 +14,13 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -29,15 +31,23 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Launcher: game-file status, performance options and start button.
+ * Launcher with swipeable tabs over the bundled background art
+ * (assets/launcher_bg.b64, fullscreen center-crop): deep blue/purple
+ * arena, cyan neon trim and Doritos red accents. The tab panel sits as a
+ * translucent bar along the bottom so the artwork's central logo stays
+ * visible. Landscape fullscreen; on the S24 FE that is 2340x1080 (19.5:9).
  *
- * Themed after the bundled background art (assets/launcher_bg.jpg,
- * fullscreen center-crop): deep blue/purple arena, cyan neon trim and
- * Doritos red accents. The options panel sits as a translucent bar along
- * the bottom so the artwork's central logo stays visible. Landscape
- * fullscreen; on the S24 FE that is 2340x1080 (19.5:9).
+ * Tabs (swipe sideways with page snap, or tap the tab titles):
+ *   Jogar       - game-file status, storage permission, big play button
+ *   Graficos    - internal resolution, frame generation
+ *   Desempenho  - FPS cap
+ *   Relatorios  - tail of nacho-log.txt (nacho perf lines + recent errors)
  *
  * Options are persisted in SharedPreferences and mirrored to
  * /sdcard/Doritos/nacho-options.txt, which main.cpp reads at startup.
@@ -58,20 +68,109 @@ public final class MainActivity extends Activity {
     private static final int TEXT_DIM = 0xFFB9C6E8;
 
     private static final String PREFS = "nacho_options";
+    private static final String[] TAB_TITLES =
+            {"Jogar", "Gráficos", "Desempenho", "Relatórios"};
     private static final int[] FPS_CAPS = {30, 60, 90, 120, 0};
     private static final String[] FPS_LABELS =
             {"30 FPS", "60 FPS (recomendado)", "90 FPS", "120 FPS", "Ilimitado"};
     private static final int[] RES_SCALES = {1, 2, 3};
     private static final String[] RES_LABELS = {
-            "1280x720 (padrao)", "2560x1440 (pesado)", "3840x2160 (muito pesado)"};
+            "1280x720 (padrão)", "2560x1440 (pesado)", "3840x2160 (muito pesado)"};
     private static final int[] FRAME_GENS = {1, 2};
     private static final String[] FRAME_GEN_LABELS =
             {"Desligado", "2x (experimental)"};
 
     private TextView status;
+    private TextView reportText;
     private Spinner fpsSpinner;
     private Spinner resSpinner;
     private Spinner frameGenSpinner;
+    private PagerScrollView pager;
+    private final List<View> pages = new ArrayList<>();
+    private final List<TextView> tabViews = new ArrayList<>();
+    private int currentPage = 0;
+
+    /**
+     * Horizontal pager: one full-width page per tab, snaps to the nearest
+     * page on release and to the next/previous page on a fling.
+     */
+    private final class PagerScrollView extends HorizontalScrollView {
+        private boolean flingHandled;
+
+        PagerScrollView() {
+            super(MainActivity.this);
+            setHorizontalScrollBarEnabled(false);
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
+            setFillViewport(true);
+        }
+
+        @Override
+        public void fling(int velocityX) {
+            int page = currentPage;
+            if (velocityX > 700) {
+                page++;
+            } else if (velocityX < -700) {
+                page--;
+            }
+            flingHandled = true;
+            goToPage(page, true);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                flingHandled = false;
+            }
+            boolean handled = super.onTouchEvent(event);
+            int action = event.getActionMasked();
+            if ((action == MotionEvent.ACTION_UP
+                    || action == MotionEvent.ACTION_CANCEL) && !flingHandled) {
+                int width = getWidth();
+                if (width > 0) {
+                    goToPage(Math.round((float) getScrollX() / width), true);
+                }
+            }
+            return handled;
+        }
+
+        @Override
+        protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+            super.onScrollChanged(l, t, oldl, oldt);
+            int width = getWidth();
+            if (width > 0) {
+                updateTabIndicator(Math.round((float) l / width));
+            }
+        }
+    }
+
+    private void goToPage(int page, boolean smooth) {
+        page = Math.max(0, Math.min(TAB_TITLES.length - 1, page));
+        currentPage = page;
+        updateTabIndicator(page);
+        if (pager != null && pager.getWidth() > 0) {
+            int x = page * pager.getWidth();
+            if (smooth) {
+                pager.smoothScrollTo(x, 0);
+            } else {
+                pager.scrollTo(x, 0);
+            }
+        }
+        if (page == TAB_TITLES.length - 1) {
+            refreshReports();
+        }
+    }
+
+    private void updateTabIndicator(int active) {
+        for (int i = 0; i < tabViews.size(); i++) {
+            TextView tab = tabViews.get(i);
+            boolean selected = i == active;
+            tab.setTextColor(selected ? NEON_CYAN : TEXT_DIM);
+            tab.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            tab.setBackground(selected
+                    ? roundedStroke(0x3322D3EE, NEON_CYAN, dp(10))
+                    : roundedStroke(0x00000000, 0x00000000, dp(10)));
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -124,9 +223,97 @@ public final class MainActivity extends Activity {
         frameGenSpinner = optionSpinner(FRAME_GEN_LABELS,
                 indexOf(FRAME_GENS, prefs.getInt("frame_gen", 1)));
 
+        // ---- Tab header (clickable titles, neon indicator) ----
+        LinearLayout tabHeader = new LinearLayout(this);
+        tabHeader.setOrientation(LinearLayout.HORIZONTAL);
+        tabHeader.setPadding(dp(8), dp(8), dp(8), dp(4));
+        for (int i = 0; i < TAB_TITLES.length; i++) {
+            final int page = i;
+            TextView tab = label(TAB_TITLES[i], 15);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(dp(10), dp(8), dp(10), dp(8));
+            tab.setOnClickListener(v -> goToPage(page, true));
+            tabViews.add(tab);
+            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            tabParams.setMargins(dp(4), 0, dp(4), 0);
+            tabHeader.addView(tab, tabParams);
+        }
+
+        // ---- Pages ----
+        pages.add(playPage());
+        pages.add(graphicsPage());
+        pages.add(performancePage());
+        pages.add(reportsPage());
+
+        LinearLayout pageRow = new LinearLayout(this);
+        pageRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (View page : pages) {
+            pageRow.addView(page, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        pager = new PagerScrollView();
+        pager.addView(pageRow, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        // Each page is exactly one viewport wide; resize on layout/rotation.
+        pager.addOnLayoutChangeListener((v, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            int width = right - left;
+            if (width <= 0) {
+                return;
+            }
+            boolean changed = false;
+            for (View page : pages) {
+                ViewGroup.LayoutParams params = page.getLayoutParams();
+                if (params.width != width) {
+                    params.width = width;
+                    page.setLayoutParams(params);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                pager.post(() -> goToPage(currentPage, false));
+            }
+        });
+
+        // ---- Bottom panel: tab header + pager ----
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable panelBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {0xE6121642, ARENA_PANEL, 0xE62A1450});
+        panelBg.setCornerRadii(new float[] {
+                dp(18), dp(18), dp(18), dp(18), 0, 0, 0, 0});
+        panelBg.setStroke(dp(1), 0x8022D3EE);
+        panel.setBackground(panelBg);
+        panel.addView(tabHeader, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        panel.addView(pager, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(196)));
+
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        frame.addView(panel, panelParams);
+        setContentView(frame);
+
+        updateTabIndicator(0);
+        refresh();
+        refreshReports();
+        Diag.log("MainActivity.onCreate done");
+    }
+
+    /** Jogar: game-file status, storage permission, big play button. */
+    private View playPage() {
         status = label("", 12);
         status.setTextColor(TEXT_DIM);
         status.setLineSpacing(0f, 1.15f);
+        ScrollView statusScroll = new ScrollView(this);
+        statusScroll.addView(status);
 
         Button perm = new Button(this);
         perm.setText("Dar acesso aos arquivos");
@@ -140,7 +327,7 @@ public final class MainActivity extends Activity {
         Button play = new Button(this);
         play.setText("▶  JOGAR");
         play.setTextColor(Color.WHITE);
-        play.setTextSize(22);
+        play.setTextSize(24);
         play.setTypeface(Typeface.DEFAULT_BOLD);
         play.setLetterSpacing(0.08f);
         GradientDrawable playBg = new GradientDrawable(
@@ -149,17 +336,9 @@ public final class MainActivity extends Activity {
         playBg.setCornerRadius(dp(14));
         playBg.setStroke(dp(2), 0xFFFFD23F);
         play.setBackground(playBg);
-        play.setPadding(dp(36), dp(14), dp(36), dp(14));
+        play.setPadding(dp(44), dp(16), dp(44), dp(16));
         play.setOnClickListener(v -> startGame());
 
-        // Options column (middle).
-        LinearLayout options = new LinearLayout(this);
-        options.setOrientation(LinearLayout.VERTICAL);
-        options.addView(optionRow("Limite de FPS", fpsSpinner));
-        options.addView(optionRow("Resolucao interna", resSpinner));
-        options.addView(optionRow("Gerador de quadros", frameGenSpinner));
-
-        // Buttons column (right).
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.VERTICAL);
         buttons.setGravity(Gravity.CENTER);
@@ -170,45 +349,94 @@ public final class MainActivity extends Activity {
         permParams.topMargin = dp(10);
         buttons.addView(perm, permParams);
 
-        // Status column (left, scrollable for the library report).
-        ScrollView statusScroll = new ScrollView(this);
-        statusScroll.addView(status);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.HORIZONTAL);
+        page.setGravity(Gravity.CENTER_VERTICAL);
+        page.setPadding(dp(20), dp(10), dp(20), dp(14));
+        page.addView(statusScroll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1.4f));
+        LinearLayout.LayoutParams buttonsParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        buttonsParams.setMargins(dp(18), 0, 0, 0);
+        page.addView(buttons, buttonsParams);
+        return page;
+    }
 
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.HORIZONTAL);
-        panel.setGravity(Gravity.CENTER_VERTICAL);
-        panel.setPadding(dp(20), dp(14), dp(20), dp(14));
-        GradientDrawable panelBg = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[] {0xE6121642, ARENA_PANEL, 0xE62A1450});
-        panelBg.setCornerRadii(new float[] {
-                dp(18), dp(18), dp(18), dp(18), 0, 0, 0, 0});
-        panelBg.setStroke(dp(1), 0x8022D3EE);
-        panel.setBackground(panelBg);
-        panel.addView(statusScroll, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
-        LinearLayout.LayoutParams optionsParams = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f);
-        optionsParams.setMargins(dp(18), 0, dp(18), 0);
-        panel.addView(options, optionsParams);
-        panel.addView(buttons, new LinearLayout.LayoutParams(
+    /** Graficos: internal resolution and frame generation. */
+    private View graphicsPage() {
+        LinearLayout page = optionsPage();
+        page.addView(optionRow("Resolução interna", resSpinner));
+        page.addView(note("Resoluções acima de 720p pesam muito na GPU e esquentam "
+                + "o aparelho; 1280x720 é o ponto de equilíbrio."));
+        page.addView(optionRow("Gerador de quadros", frameGenSpinner));
+        page.addView(note("Experimental: dobra a cadência de apresentação com quadro "
+                + "duplicado; não cria fluidez nova se o FPS real estiver baixo."));
+        return page;
+    }
+
+    /** Desempenho: FPS cap (the in-game monitor panel is always on). */
+    private View performancePage() {
+        LinearLayout page = optionsPage();
+        page.addView(optionRow("Limite de FPS", fpsSpinner));
+        page.addView(note("O cap segura o menu e a pista no mesmo ritmo e evita o "
+                + "aquecimento que derruba o FPS (throttling térmico). 60 é o "
+                + "recomendado; ilimitado cozinha o aparelho."));
+        page.addView(note("O painel de monitoramento (FPS, bateria e status térmico) "
+                + "fica sempre visível durante o jogo, no canto superior esquerdo."));
+        return page;
+    }
+
+    /** Relatorios: tail of nacho-log.txt with a refresh button. */
+    private View reportsPage() {
+        reportText = label("", 12);
+        reportText.setTypeface(Typeface.MONOSPACE);
+        reportText.setTextColor(TEXT_DIM);
+        reportText.setLineSpacing(0f, 1.15f);
+        ScrollView reportScroll = new ScrollView(this);
+        reportScroll.addView(reportText);
+
+        Button refreshButton = new Button(this);
+        refreshButton.setText("Atualizar");
+        refreshButton.setTextColor(NEON_CYAN);
+        refreshButton.setTextSize(13);
+        refreshButton.setAllCaps(false);
+        refreshButton.setBackground(roundedStroke(0x3322D3EE, NEON_CYAN, dp(10)));
+        refreshButton.setPadding(dp(16), dp(8), dp(16), dp(8));
+        refreshButton.setOnClickListener(v -> refreshReports());
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.HORIZONTAL);
+        page.setPadding(dp(20), dp(10), dp(20), dp(14));
+        page.addView(reportScroll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        buttonParams.setMargins(dp(14), 0, 0, 0);
+        page.addView(refreshButton, buttonParams);
+        return page;
+    }
 
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        frame.addView(panel, panelParams);
-        setContentView(frame);
+    private LinearLayout optionsPage() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setGravity(Gravity.CENTER_VERTICAL);
+        page.setPadding(dp(28), dp(10), dp(28), dp(14));
+        return page;
+    }
 
-        refresh();
-        Diag.log("MainActivity.onCreate done");
+    private TextView note(String text) {
+        TextView view = label(text, 12);
+        view.setTextColor(TEXT_DIM);
+        view.setPadding(0, dp(2), 0, dp(8));
+        return view;
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         refresh();
+        refreshReports();
     }
 
     @Override
@@ -387,15 +615,15 @@ public final class MainActivity extends Activity {
         File dataPak = new File(GAME_DIR, "data.pak");
         boolean xex = xexFile.isFile();
         boolean dataOk = dataPak.isFile() && dataPak.length() == EXPECTED_DATA_PAK_SIZE;
-        String access = hasAllFiles() ? "sim" : "nao";
-        String files = xex ? "encontrado" : "NAO ENCONTRADO";
-        String pakStatus = !dataPak.isFile() ? "NAO ENCONTRADO"
+        String access = hasAllFiles() ? "sim" : "não";
+        String files = xex ? "encontrado" : "NÃO ENCONTRADO";
+        String pakStatus = !dataPak.isFile() ? "NÃO ENCONTRADO"
                 : (dataPak.length() == EXPECTED_DATA_PAK_SIZE ? "ok (" + dataPak.length() + " bytes)"
                         : "tamanho errado (" + dataPak.length() + " bytes, esperado " + EXPECTED_DATA_PAK_SIZE + ")");
 
         StringBuilder warning = new StringBuilder();
         if (!xex) {
-            warning.append("AVISO: default.xex nao encontrado em ").append(GAME_DIR).append(".\n");
+            warning.append("AVISO: default.xex não encontrado em ").append(GAME_DIR).append(".\n");
         }
         if (!dataOk) {
             warning.append("AVISO: data.pak ausente ou com tamanho errado em ").append(GAME_DIR).append(".\n");
@@ -423,6 +651,96 @@ public final class MainActivity extends Activity {
             }
         }
         return text.toString();
+    }
+
+    /**
+     * Reports tab: last "nacho perf" samples and recent errors from
+     * /sdcard/Doritos/nacho-log.txt. Reads only the tail of the file so a
+     * huge log never lands in the UI whole.
+     */
+    private void refreshReports() {
+        if (reportText == null) {
+            return;
+        }
+        File log = new File(GAME_DIR, "nacho-log.txt");
+        if (!log.isFile()) {
+            reportText.setText("Nenhum relatório ainda.\n\n"
+                    + "Jogue uma partida e volte aqui: o FPS médio e os erros "
+                    + "da última sessão aparecem nesta aba.\n\n"
+                    + "Arquivo esperado: " + GAME_DIR + "/nacho-log.txt");
+            return;
+        }
+        List<String> perf = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        try {
+            String tail = readTail(log, 384 * 1024);
+            for (String line : tail.split("\n")) {
+                int perfAt = line.indexOf("nacho perf");
+                if (perfAt >= 0) {
+                    perf.add(shorten(line, perfAt));
+                    continue;
+                }
+                String lower = line.toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("[error]") || lower.contains("[fatal]")) {
+                    errors.add(shorten(line, line.indexOf("] [")));
+                }
+            }
+        } catch (IOException e) {
+            Diag.logThrowable("refreshReports", e);
+            reportText.setText("Não consegui ler o log: " + e.getMessage());
+            return;
+        }
+
+        StringBuilder text = new StringBuilder();
+        text.append("Desempenho da última sessão (a cada 10 s):\n");
+        if (perf.isEmpty()) {
+            text.append("  sem amostras ainda — jogue um pouco e toque em Atualizar.\n");
+        } else {
+            for (String line : lastOf(perf, 10)) {
+                text.append("  ").append(line).append("\n");
+            }
+        }
+        text.append("\nErros recentes:\n");
+        if (errors.isEmpty()) {
+            text.append("  nenhum erro registrado. 🎉\n");
+        } else {
+            for (String line : lastOf(errors, 10)) {
+                text.append("  ").append(line).append("\n");
+            }
+        }
+        text.append("\nLog completo: ").append(GAME_DIR).append("/nacho-log.txt");
+        reportText.setText(text.toString());
+    }
+
+    /** "HH:mm:ss nacho perf ..." / trimmed error line, capped for the UI. */
+    private static String shorten(String line, int from) {
+        String time = line.length() >= 20 && line.charAt(0) == '['
+                ? line.substring(12, 20) + " " : "";
+        String body = from >= 0 ? line.substring(from) : line;
+        String result = time + body.trim();
+        return result.length() > 140 ? result.substring(0, 140) + "…" : result;
+    }
+
+    private static List<String> lastOf(List<String> lines, int count) {
+        return lines.subList(Math.max(0, lines.size() - count), lines.size());
+    }
+
+    private static String readTail(File file, int maxBytes) throws IOException {
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+            long length = raf.length();
+            long start = Math.max(0, length - maxBytes);
+            raf.seek(start);
+            byte[] buffer = new byte[(int) (length - start)];
+            raf.readFully(buffer);
+            String text = new String(buffer, StandardCharsets.UTF_8);
+            if (start > 0) {
+                int firstNewline = text.indexOf('\n');
+                if (firstNewline >= 0) {
+                    text = text.substring(firstNewline + 1);
+                }
+            }
+            return text;
+        }
     }
 
     private void askAllFiles() {
