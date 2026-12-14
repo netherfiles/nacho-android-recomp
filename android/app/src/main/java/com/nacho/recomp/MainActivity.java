@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -31,12 +33,11 @@ import java.io.InputStream;
 /**
  * Launcher: game-file status, performance options and start button.
  *
- * Background image slot (fullscreen, center-crop): drop the artwork as
- * assets/launcher_bg.jpg (or .png) in the APK, or as a drawable named
- * launcher_bg. Until then a dark placeholder is shown. The layout is
- * landscape fullscreen; on the S24 FE that is 2340x1080 (19.5:9), so
- * artwork at 2340x1080 (or any 19.5:9, e.g. 1950x900) covers the whole
- * screen with no crop; other aspect ratios are center-cropped.
+ * Themed after the bundled background art (assets/launcher_bg.jpg,
+ * fullscreen center-crop): deep blue/purple arena, cyan neon trim and
+ * Doritos red accents. The options panel sits as a translucent bar along
+ * the bottom so the artwork's central logo stays visible. Landscape
+ * fullscreen; on the S24 FE that is 2340x1080 (19.5:9).
  *
  * Options are persisted in SharedPreferences and mirrored to
  * /sdcard/Doritos/nacho-options.txt, which main.cpp reads at startup.
@@ -46,6 +47,15 @@ public final class MainActivity extends Activity {
     static final String GAME_DIR = "/sdcard/Doritos";
     /** Expected size of data.pak in bytes. */
     static final long EXPECTED_DATA_PAK_SIZE = 55672832L;
+
+    // Palette sampled from the background art.
+    private static final int ARENA_DEEP = 0xFF0B1030;   // deep blue-purple sky
+    private static final int ARENA_PANEL = 0xD91A1E4E;  // translucent panel
+    private static final int NEON_CYAN = 0xFF22D3EE;    // neon trim
+    private static final int DORITOS_RED = 0xFFE63312;  // play-button accent
+    private static final int DORITOS_RED_DARK = 0xFFB81F0A;
+    private static final int TEXT_MAIN = 0xFFF4F7FF;
+    private static final int TEXT_DIM = 0xFFB9C6E8;
 
     private static final String PREFS = "nacho_options";
     private static final int[] FPS_CAPS = {30, 60, 90, 120, 0};
@@ -77,26 +87,34 @@ public final class MainActivity extends Activity {
         });
 
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xFF101014);
+        frame.setBackgroundColor(ARENA_DEEP);
         ImageView background = backgroundImage();
         if (background != null) {
             frame.addView(background, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
         }
+        // Soft vignette so the panel and text stay readable over the art.
+        View scrim = new View(this);
+        GradientDrawable scrimGradient = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {0x330B1030, 0x000B1030, 0xB30B1030});
+        scrim.setBackground(scrimGradient);
+        frame.addView(scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(48, 32, 48, 32);
-        // Translucent panel so the background art stays visible around it.
-        root.setBackgroundColor(0xB3101014);
-
-        TextView title = label("Doritos Crash Course", 24);
-        title.setGravity(Gravity.CENTER);
-
-        status = label("", 14);
-        status.setPadding(0, 16, 0, 16);
+        // Small neon tag in the corner; the artwork carries the big logo.
+        TextView tag = label("RECOMP  •  ANDROID ARM64", 12);
+        tag.setTextColor(NEON_CYAN);
+        tag.setTypeface(Typeface.DEFAULT_BOLD);
+        tag.setLetterSpacing(0.18f);
+        tag.setShadowLayer(6f, 0f, 2f, 0xCC000000);
+        FrameLayout.LayoutParams tagParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        tagParams.setMargins(dp(20), dp(14), 0, 0);
+        frame.addView(tag, tagParams);
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         fpsSpinner = optionSpinner(FPS_LABELS,
@@ -106,29 +124,81 @@ public final class MainActivity extends Activity {
         frameGenSpinner = optionSpinner(FRAME_GEN_LABELS,
                 indexOf(FRAME_GENS, prefs.getInt("frame_gen", 1)));
 
+        status = label("", 12);
+        status.setTextColor(TEXT_DIM);
+        status.setLineSpacing(0f, 1.15f);
+
         Button perm = new Button(this);
         perm.setText("Dar acesso aos arquivos");
+        perm.setTextColor(NEON_CYAN);
+        perm.setTextSize(13);
+        perm.setAllCaps(false);
+        perm.setBackground(roundedStroke(0x3322D3EE, NEON_CYAN, dp(10)));
+        perm.setPadding(dp(16), dp(8), dp(16), dp(8));
         perm.setOnClickListener(v -> askAllFiles());
 
         Button play = new Button(this);
-        play.setText("Jogar");
-        play.setTextSize(20);
+        play.setText("▶  JOGAR");
+        play.setTextColor(Color.WHITE);
+        play.setTextSize(22);
+        play.setTypeface(Typeface.DEFAULT_BOLD);
+        play.setLetterSpacing(0.08f);
+        GradientDrawable playBg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {DORITOS_RED, DORITOS_RED_DARK});
+        playBg.setCornerRadius(dp(14));
+        playBg.setStroke(dp(2), 0xFFFFD23F);
+        play.setBackground(playBg);
+        play.setPadding(dp(36), dp(14), dp(36), dp(14));
         play.setOnClickListener(v -> startGame());
 
-        root.addView(title);
-        root.addView(status);
-        root.addView(optionRow("Limite de FPS", fpsSpinner));
-        root.addView(optionRow("Resolucao interna", resSpinner));
-        root.addView(optionRow("Gerador de quadros", frameGenSpinner));
-        root.addView(perm);
-        root.addView(play);
+        // Options column (middle).
+        LinearLayout options = new LinearLayout(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.addView(optionRow("Limite de FPS", fpsSpinner));
+        options.addView(optionRow("Resolucao interna", resSpinner));
+        options.addView(optionRow("Gerador de quadros", frameGenSpinner));
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(root);
-        FrameLayout.LayoutParams scrollParams = new FrameLayout.LayoutParams(
+        // Buttons column (right).
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        buttons.setGravity(Gravity.CENTER);
+        buttons.addView(play);
+        LinearLayout.LayoutParams permParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-        frame.addView(scroll, scrollParams);
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        permParams.topMargin = dp(10);
+        buttons.addView(perm, permParams);
+
+        // Status column (left, scrollable for the library report).
+        ScrollView statusScroll = new ScrollView(this);
+        statusScroll.addView(status);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.HORIZONTAL);
+        panel.setGravity(Gravity.CENTER_VERTICAL);
+        panel.setPadding(dp(20), dp(14), dp(20), dp(14));
+        GradientDrawable panelBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {0xE6121642, ARENA_PANEL, 0xE62A1450});
+        panelBg.setCornerRadii(new float[] {
+                dp(18), dp(18), dp(18), dp(18), 0, 0, 0, 0});
+        panelBg.setStroke(dp(1), 0x8022D3EE);
+        panel.setBackground(panelBg);
+        panel.addView(statusScroll, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
+        LinearLayout.LayoutParams optionsParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f);
+        optionsParams.setMargins(dp(18), 0, dp(18), 0);
+        panel.addView(options, optionsParams);
+        panel.addView(buttons, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        frame.addView(panel, panelParams);
         setContentView(frame);
 
         refresh();
@@ -147,22 +217,54 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable roundedStroke(int fill, int stroke, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fill);
+        drawable.setCornerRadius(radius);
+        drawable.setStroke(dp(1), stroke);
+        return drawable;
+    }
+
     private TextView label(String text, float size) {
         TextView view = new TextView(this);
         view.setText(text);
         view.setTextSize(size);
-        view.setTextColor(Color.WHITE);
+        view.setTextColor(TEXT_MAIN);
         return view;
     }
 
     private Spinner optionSpinner(String[] labels, int selection) {
         Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_item, labels);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                this, android.R.layout.simple_spinner_item, labels) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) super.getView(position, convertView, parent);
+                view.setTextColor(TEXT_MAIN);
+                view.setTextSize(14);
+                view.setPadding(dp(12), dp(8), dp(12), dp(8));
+                return view;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView view = (TextView) super.getDropDownView(position, convertView, parent);
+                view.setTextColor(TEXT_MAIN);
+                view.setBackgroundColor(0xFF1A1E4E);
+                view.setPadding(dp(14), dp(12), dp(14), dp(12));
+                return view;
+            }
+        };
         adapter.setDropDownViewResource(
                 android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
         spinner.setSelection(selection);
+        spinner.setBackground(roundedStroke(0xCC0B1030, 0x9922D3EE, dp(10)));
+        spinner.setPopupBackgroundDrawable(roundedStroke(0xFF1A1E4E, NEON_CYAN, dp(10)));
         return spinner;
     }
 
@@ -170,12 +272,13 @@ public final class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, 6, 0, 6);
-        TextView text = label(name, 15);
+        row.setPadding(0, dp(4), 0, dp(4));
+        TextView text = label(name, 14);
+        text.setTextColor(TEXT_DIM);
         row.addView(text, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(spinner, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.5f));
         return row;
     }
 
@@ -188,18 +291,40 @@ public final class MainActivity extends Activity {
         return 0;
     }
 
+    private static byte[] readAll(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[16384];
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
+    }
+
     /**
-     * Fullscreen background, center-crop. Looks for assets/launcher_bg.jpg
+     * Fullscreen background, center-crop. Looks for assets/launcher_bg.b64
+     * (base64 JPEG, the bundled art), then assets/launcher_bg.jpg
      * or .png first, then a drawable named launcher_bg. Returns null (dark
-     * placeholder color) when no artwork is bundled yet.
+     * placeholder color) when no artwork is bundled.
      */
     private ImageView backgroundImage() {
         Bitmap bitmap = null;
+        // Bundled art ships base64-encoded (the publish path is text-only).
+        try (InputStream in = getAssets().open("launcher_bg.b64")) {
+            byte[] encoded = readAll(in);
+            byte[] jpeg = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT);
+            bitmap = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+        } catch (IOException | IllegalArgumentException ignored) {
+            // Not bundled; fall through to plain image assets.
+        }
         for (String asset : new String[] {"launcher_bg.jpg", "launcher_bg.png"}) {
+            if (bitmap != null) {
+                break;
+            }
             try (InputStream in = getAssets().open(asset)) {
                 bitmap = BitmapFactory.decodeStream(in);
             } catch (IOException ignored) {
-                // Not bundled yet; try the next candidate.
+                // Not bundled; try the next candidate.
             }
             if (bitmap != null) {
                 break;
