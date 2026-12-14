@@ -902,6 +902,258 @@ def patch_avatar_exports(sdk: pathlib.Path) -> None:
     else:
         print(f"already patched: {path}")
 
+def patch_vulkan_pipeline_cache(sdk: pathlib.Path) -> None:
+    """Persist the Vulkan driver pipeline cache across launches.
+
+    The SDK stores shader/pipeline *descriptions* (store_shaders) and
+    re-creates every pipeline at startup, but passes VK_NULL_HANDLE as
+    the VkPipelineCache, so the driver recompiles each pipeline from
+    SPIR-V on every launch (the slow-motion intro / first-appearance
+    stutter). This patch:
+      - loads the four vk*PipelineCache entry points (core Vulkan 1.0,
+        missing from the SDK function table);
+      - gives each pipeline-creation thread its own VkPipelineCache
+        seeded from <cache_root>/vk_pipeline_cache.bin (a single shared
+        cache would need external synchronization around
+        vkCreateGraphicsPipelines, serializing the async creation
+        threads);
+      - merges and saves the blob back in ShutdownShaderStorage, which
+        runs both on shutdown and before a storage switch.
+    A stale blob (driver update) falls back to an empty cache.
+    """
+    marker = "NACHO_VK_PIPELINE_CACHE"
+
+    inc = sdk / "include/rex/ui/vulkan/functions/device_1_0.inc"
+    text = inc.read_text()
+    if "vkCreatePipelineCache" not in text:
+        anchor = "XE_UI_VULKAN_FUNCTION(vkCreatePipelineLayout)\n"
+        if anchor not in text:
+            raise SystemExit(f"patch anchor not found in {inc}: vkCreatePipelineLayout")
+        text = text.replace(
+            anchor,
+            anchor
+            + "XE_UI_VULKAN_FUNCTION(vkCreatePipelineCache)  // NACHO_VK_PIPELINE_CACHE\n"
+            + "XE_UI_VULKAN_FUNCTION(vkDestroyPipelineCache)\n"
+            + "XE_UI_VULKAN_FUNCTION(vkGetPipelineCacheData)\n"
+            + "XE_UI_VULKAN_FUNCTION(vkMergePipelineCaches)\n",
+            1,
+        )
+        inc.write_text(text)
+        print(f"patched: {inc}")
+    else:
+        print(f"already patched: {inc}")
+
+    header = sdk / "include/rex/graphics/vulkan/pipeline_cache.h"
+    text = header.read_text()
+    if marker not in text:
+        anchor = "  std::filesystem::path shader_storage_cache_root_;\n"
+        if anchor not in text:
+            raise SystemExit(f"patch anchor not found in {header}: shader_storage_cache_root_")
+        text = text.replace(
+            anchor,
+            anchor
+            + "\n"
+            + "  // NACHO_VK_PIPELINE_CACHE: persistent driver pipeline cache,\n"
+            + "  // one VkPipelineCache per creation thread (see patch script).\n"
+            + "  VkPipelineCache NachoThreadPipelineCache(\n"
+            + "      const ui::vulkan::VulkanDevice* vulkan_device);\n"
+            + "  void NachoSaveAndDestroyPipelineCaches();\n"
+            + "  std::mutex nacho_vk_cache_lock_;\n"
+            + "  std::vector<VkPipelineCache> nacho_vk_caches_;\n"
+            + "  std::vector<uint8_t> nacho_vk_cache_seed_;\n"
+            + "  std::filesystem::path nacho_vk_cache_path_;\n"
+            + "  std::atomic<uint32_t> nacho_vk_cache_generation_{0};\n",
+            1,
+        )
+        header.write_text(text)
+        print(f"patched: {header}")
+    else:
+        print(f"already patched: {header}")
+
+    cpp = sdk / "src/graphics/vulkan/pipeline_cache.cpp"
+    text = cpp.read_text()
+    if marker in text:
+        print(f"already patched: {cpp}")
+        return
+
+    helpers = r'''
+// NACHO_VK_PIPELINE_CACHE: see tools/patch_rexglue.py. One driver
+// pipeline cache per creation thread, seeded from the blob saved by the
+// previous launch, merged and written back on storage shutdown.
+VkPipelineCache VulkanPipelineCache::NachoThreadPipelineCache(
+    const ui::vulkan::VulkanDevice* vulkan_device) {
+  thread_local VkPipelineCache cache = VK_NULL_HANDLE;
+  thread_local const VulkanPipelineCache* owner = nullptr;
+  thread_local uint32_t generation = 0;
+  const uint32_t current_generation =
+      nacho_vk_cache_generation_.load(std::memory_order_acquire);
+  if (cache != VK_NULL_HANDLE && owner == this &&
+      generation == current_generation) {
+    return cache;
+  }
+  cache = VK_NULL_HANDLE;
+  owner = this;
+  generation = current_generation;
+  if (!vulkan_device) {
+    return VK_NULL_HANDLE;
+  }
+  const ui::vulkan::VulkanDevice::Functions& dfn = vulkan_device->functions();
+  std::vector<uint8_t> seed;
+  {
+    std::lock_guard<std::mutex> lock(nacho_vk_cache_lock_);
+    seed = nacho_vk_cache_seed_;
+  }
+  VkPipelineCacheCreateInfo create_info{};
+  create_info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+  create_info.initialDataSize = seed.size();
+  create_info.pInitialData = seed.empty() ? nullptr : seed.data();
+  if (dfn.vkCreatePipelineCache(vulkan_device->device(), &create_info,
+                                nullptr, &cache) != VK_SUCCESS) {
+    // Stale or incompatible blob (e.g. driver update): start empty.
+    create_info.initialDataSize = 0;
+    create_info.pInitialData = nullptr;
+    cache = VK_NULL_HANDLE;
+    if (dfn.vkCreatePipelineCache(vulkan_device->device(), &create_info,
+                                  nullptr, &cache) != VK_SUCCESS) {
+      return VK_NULL_HANDLE;
+    }
+  }
+  {
+    std::lock_guard<std::mutex> lock(nacho_vk_cache_lock_);
+    nacho_vk_caches_.push_back(cache);
+  }
+  return cache;
+}
+
+void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
+  std::vector<VkPipelineCache> caches;
+  std::filesystem::path path;
+  {
+    std::lock_guard<std::mutex> lock(nacho_vk_cache_lock_);
+    caches.swap(nacho_vk_caches_);
+    path = nacho_vk_cache_path_;
+  }
+  // Invalidate the thread_local handles before destroying them.
+  nacho_vk_cache_generation_.fetch_add(1, std::memory_order_acq_rel);
+  if (caches.empty()) {
+    return;
+  }
+  const ui::vulkan::VulkanDevice* vulkan_device =
+      command_processor_.GetVulkanDevice();
+  if (!vulkan_device) {
+    return;
+  }
+  const ui::vulkan::VulkanDevice::Functions& dfn = vulkan_device->functions();
+  const VkDevice device = vulkan_device->device();
+  if (caches.size() > 1) {
+    dfn.vkMergePipelineCaches(device, caches[0],
+                              uint32_t(caches.size() - 1), caches.data() + 1);
+  }
+  if (!path.empty()) {
+    size_t data_size = 0;
+    if (dfn.vkGetPipelineCacheData(device, caches[0], &data_size, nullptr) ==
+            VK_SUCCESS &&
+        data_size > 0) {
+      std::vector<uint8_t> data(data_size);
+      if (dfn.vkGetPipelineCacheData(device, caches[0], &data_size,
+                                     data.data()) == VK_SUCCESS) {
+        data.resize(data_size);
+        std::filesystem::path tmp_path = path;
+        tmp_path += ".tmp";
+        if (FILE* file =
+                std::fopen(rex::path_to_utf8(tmp_path).c_str(), "wb")) {
+          const bool written =
+              std::fwrite(data.data(), 1, data.size(), file) == data.size();
+          std::fclose(file);
+          if (written) {
+            std::error_code ec;
+            std::filesystem::rename(tmp_path, path, ec);
+            if (!ec) {
+              REXGPU_INFO(
+                  "NACHO_VK_PIPELINE_CACHE: saved {} bytes to {}",
+                  data.size(), rex::path_to_utf8(path));
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const VkPipelineCache cache : caches) {
+    dfn.vkDestroyPipelineCache(device, cache, nullptr);
+  }
+}
+
+'''
+    anchor = "void VulkanPipelineCache::InitializeShaderStorage("
+    if anchor not in text:
+        raise SystemExit(f"patch anchor not found in {cpp}: InitializeShaderStorage")
+    text = text.replace(anchor, helpers + anchor, 1)
+
+    anchor = '  auto shader_storage_root = cache_root / "shaders";\n'
+    if anchor not in text:
+        raise SystemExit(f"patch anchor not found in {cpp}: shader_storage_root")
+    load_seed = r'''  {
+    // NACHO_VK_PIPELINE_CACHE: load the driver blob from the last launch.
+    const std::filesystem::path nacho_cache_path =
+        cache_root / "vk_pipeline_cache.bin";
+    std::vector<uint8_t> nacho_seed;
+    if (FILE* nacho_file =
+            std::fopen(rex::path_to_utf8(nacho_cache_path).c_str(), "rb")) {
+      if (std::fseek(nacho_file, 0, SEEK_END) == 0) {
+        const long nacho_size = std::ftell(nacho_file);
+        if (nacho_size > 0 && nacho_size <= 64 * 1024 * 1024 &&
+            std::fseek(nacho_file, 0, SEEK_SET) == 0) {
+          nacho_seed.resize(size_t(nacho_size));
+          if (std::fread(nacho_seed.data(), 1, nacho_seed.size(),
+                         nacho_file) != nacho_seed.size()) {
+            nacho_seed.clear();
+          }
+        }
+      }
+      std::fclose(nacho_file);
+    }
+    {
+      std::lock_guard<std::mutex> nacho_lock(nacho_vk_cache_lock_);
+      nacho_vk_cache_path_ = nacho_cache_path;
+      nacho_vk_cache_seed_ = std::move(nacho_seed);
+    }
+    if (!nacho_vk_cache_seed_.empty()) {
+      REXGPU_INFO("NACHO_VK_PIPELINE_CACHE: loaded {} bytes from {}",
+                  nacho_vk_cache_seed_.size(),
+                  rex::path_to_utf8(nacho_cache_path));
+    }
+  }
+'''
+    text = text.replace(anchor, anchor + load_seed, 1)
+
+    anchor = "  shader_storage_cache_root_.clear();\n  shader_storage_title_id_ = 0;\n}\n"
+    if anchor not in text:
+        raise SystemExit(f"patch anchor not found in {cpp}: ShutdownShaderStorage tail")
+    text = text.replace(
+        anchor,
+        "  NachoSaveAndDestroyPipelineCaches();  // NACHO_VK_PIPELINE_CACHE\n"
+        + anchor,
+        1,
+    )
+
+    anchor = (
+        "  VkResult create_result = dfn.vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1,\n"
+        "                                                         &pipeline_create_info, nullptr, &pipeline);\n"
+    )
+    if anchor not in text:
+        raise SystemExit(f"patch anchor not found in {cpp}: vkCreateGraphicsPipelines")
+    text = text.replace(
+        anchor,
+        "  VkResult create_result = dfn.vkCreateGraphicsPipelines(\n"
+        "      device, NachoThreadPipelineCache(vulkan_device), 1,\n"
+        "      &pipeline_create_info, nullptr, &pipeline);  // NACHO_VK_PIPELINE_CACHE\n",
+        1,
+    )
+
+    cpp.write_text(text)
+    print(f"patched: {cpp}")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <rexglue-sdk-dir>", file=sys.stderr)
@@ -918,6 +1170,7 @@ def main() -> int:
     patch_host_stack(sdk)
     patch_present_counter(sdk)
     patch_avatar_exports(sdk)
+    patch_vulkan_pipeline_cache(sdk)
     fix_generated_gotos(pathlib.Path.cwd())
     print("Nacho ReXGlue patches applied")
     return 0

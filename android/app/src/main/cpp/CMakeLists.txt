@@ -91,6 +91,14 @@ if(EXISTS "${DCC_GENERATED_DIR}/default/sources.cmake")
         fmt::fmt simde tomlplusplus spdlog::spdlog)
     target_compile_options(dcc_default PRIVATE
         -ffp-model=strict -fno-strict-aliasing -fwrapv)
+    # Release already implies -O3 with the NDK toolchain; state it
+    # explicitly so a build-type change cannot silently drop guest-code
+    # optimization. No LTO: thin LTO over ~29k generated functions is a
+    # CI link-time/memory risk for a small gain, and the SDK/runtime
+    # objects it would need to see are built as separate targets anyway.
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        target_compile_options(dcc_default PRIVATE -O3)
+    endif()
     if(EXISTS "${DCC_GENERATED_DIR}/default/dcc_pch.h")
         target_precompile_headers(dcc_default PRIVATE
             "${DCC_GENERATED_DIR}/default/dcc_pch.h")
@@ -113,6 +121,10 @@ target_link_libraries(main PRIVATE rex::ui rex::runtime SDL3::SDL3 mspack)
 # The Xenos plugin is dlopened by name from the native library directory.
 if(TARGET rexgpu-xenos)
     add_dependencies(main rexgpu-xenos)
+endif()
+
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    target_compile_options(main PRIVATE -O3)
 endif()
 
 target_link_options(main PRIVATE -Wl,--export-dynamic)

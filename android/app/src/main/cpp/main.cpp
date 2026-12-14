@@ -172,9 +172,17 @@ void InstallLateDiagnostics() {
       ::fsync(fd);
     }
   });
+  // Performance summary every 10 s (was: 1 s heartbeat + forced flush,
+  // which kept the storage busy for the whole session). FPS comes from
+  // the same present counter the overlay reads; no FlushLogging here,
+  // the log_flush_interval cvar batches the writes.
   std::thread([]() {
-    for (int i = 0;; ++i) {
-      std::this_thread::sleep_for(std::chrono::seconds(1));
+    auto* counter = static_cast<std::atomic<unsigned long long>*>(
+        dlsym(RTLD_DEFAULT, "nacho_present_count"));
+    unsigned long long last_frames =
+        counter ? counter->load(std::memory_order_relaxed) : 0;
+    for (int i = 1;; ++i) {
+      std::this_thread::sleep_for(std::chrono::seconds(10));
       long rss_kb = -1;
       if (FILE* f = std::fopen("/proc/self/status", "r")) {
         char line[256];
@@ -183,8 +191,23 @@ void InstallLateDiagnostics() {
         }
         std::fclose(f);
       }
-      REXLOG_INFO("nacho heartbeat {} rss={}MB", i, rss_kb / 1024);
-      rex::FlushLogging();
+      bool counter_just_found = false;
+      if (!counter) {
+        counter = static_cast<std::atomic<unsigned long long>*>(
+            dlsym(RTLD_DEFAULT, "nacho_present_count"));
+        counter_just_found = counter != nullptr;
+        last_frames =
+            counter ? counter->load(std::memory_order_relaxed) : 0;
+      }
+      double fps = -1.0;
+      if (counter && !counter_just_found) {
+        const unsigned long long frames =
+            counter->load(std::memory_order_relaxed);
+        fps = static_cast<double>(frames - last_frames) / 10.0;
+        last_frames = frames;
+      }
+      REXLOG_INFO("nacho perf t={}s fps_avg={:.1f} rss={}MB", i * 10, fps,
+                  rss_kb / 1024);
     }
   }).detach();
 }
@@ -282,14 +305,37 @@ int RunAndroidApp(int argc, char** argv) {
       rex::cvar::SetFlagByName("log_file", log_path);
     }
   }
-  rex::cvar::SetFlagByName("log_level", "debug");
-  rex::cvar::SetFlagByName("log_flush_interval", "1");
-  rex::cvar::SetFlagByName("log_max_file_size_mb", "20");
+  // Runtime logging stays at info: debug logs one PRESENT line per frame
+  // (4.915 lines in a 2-minute session) plus per-draw GPU chatter, all
+  // written to /sdcard while playing - measurable CPU/IO and heat on the
+  // phone. Errors/warnings and the 10 s perf summary still land in the
+  // log. For a bring-up session, drop an empty "nacho-debug-log" file in
+  // the game folder to get the old debug verbosity back for that launch.
+  const bool debug_log =
+      !game_data.empty() &&
+      std::filesystem::exists(std::filesystem::path(game_data) /
+                              "nacho-debug-log");
+  rex::cvar::SetFlagByName("log_level", debug_log ? "debug" : "info");
+  rex::cvar::SetFlagByName("log_flush_interval", debug_log ? "1" : "5");
+  rex::cvar::SetFlagByName("log_max_file_size_mb", "5");
+  // Persistent shader storage + async pipeline creation are SDK defaults;
+  // pin them so a stray dcc.toml cannot turn the caches off. The shader
+  // storage lives under cache_root (nacho-data/cache), and the Vulkan
+  // driver pipeline cache blob is persisted next to it by the
+  // NACHO_VK_PIPELINE_CACHE patch in tools/patch_rexglue.py.
+  rex::cvar::SetFlagByName("store_shaders", "true");
+  rex::cvar::SetFlagByName("async_shader_compilation", "true");
   // Bring-up: the guest currently dereferences a null object at +0x4 during
   // loading. Mapping the first 64 KiB as readable/writable zeroes lets that
   // read complete instead of fault-looping on the loading frame; the
   // NACHO_UNREGISTERED log still identifies the skipped function/caller that
   // produced the null pointer so this can be removed once that is fixed.
+  // Perf note (run #41 session): zero NACHO_UNREGISTERED/NACHO_NULL_FAULT
+  // hits in menu + USA track, and the mapping itself costs nothing per
+  // frame - but Japan/Europe content is untested, so it stays until those
+  // tracks also run clean. Same for the unregistered-function trap and
+  // the null-fault recovery: both only execute on a fault/unregistered
+  // call, so their steady-state cost is zero.
   rex::cvar::SetFlagByName("protect_zero", "false");
 
   rex::InitLoggingEarly();
