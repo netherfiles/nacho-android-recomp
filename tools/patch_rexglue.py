@@ -837,6 +837,71 @@ def patch_present_counter(sdk: pathlib.Path) -> None:
     print(f"patched: {presenter}")
 
 
+def patch_avatar_exports(sdk: pathlib.Path) -> None:
+    """Remove os stubs de avatar/LDI do SDK: as implementações de verdade
+    vivem no app (android/.../cpp/avatar/, adaptadas do Nacho-recomp).
+    Sem isto, o link teria símbolos __imp__ duplicados."""
+    marker = "NACHO_AVATAR"
+    # xam_avatar.cpp: Initialize/Shutdown + 7 stubs implementados no app.
+    path = sdk / "src/kernel/xam/xam_avatar.cpp"
+    text = path.read_text()
+    if marker not in text:
+        start = text.index("u32 XamAvatarInitialize_entry(")
+        end = text.index("REX_EXPORT_STUB(__imp__XamAvatarBeginEnumAssets);")
+        text = (
+            text[:start]
+            + "}  // namespace xam\n}  // namespace kernel\n}  // namespace rex\n\n"
+            + "// NACHO_AVATAR: XamAvatarInitialize/Shutdown e os exports abaixo\n"
+            + "// (GetManifestLocalUser, GetAssetsResultSize, GetAssets,\n"
+            + "// LoadAnimation, GetMetadataRandom,\n"
+            + "// GetMetadataSignedOutProfile[Count]) são implementados no app,\n"
+            + "// em android/app/src/main/cpp/avatar/xam_avatar_exports.cpp.\n"
+            + "// Os stubs restantes ficam: o jogo base não os chama, e se\n"
+            + "// chamar, o log mostra qual falta.\n\n"
+            + text[end:]
+        )
+        for stub in (
+            "REX_EXPORT_STUB(__imp__XamAvatarGetAssets);\n",
+            "REX_EXPORT_STUB(__imp__XamAvatarGetAssetsResultSize);\n",
+            "REX_EXPORT_STUB(__imp__XamAvatarGetManifestLocalUser);\n",
+            "REX_EXPORT_STUB(__imp__XamAvatarGetMetadataRandom);\n",
+            "REX_EXPORT_STUB(__imp__XamAvatarGetMetadataSignedOutProfile);\n",
+            "REX_EXPORT_STUB(__imp__XamAvatarGetMetadataSignedOutProfileCount);\n",
+            "REX_EXPORT_STUB(__imp__XamAvatarLoadAnimation);\n",
+        ):
+            if stub not in text:
+                raise SystemExit(f"patch anchor not found in {path}: {stub.strip()}")
+            text = text.replace(stub, "", 1)
+        path.write_text(text)
+        print(f"patched: {path}")
+    else:
+        print(f"already patched: {path}")
+
+    # xboxkrnl_modules.cpp: os 4 stubs LDI* (descompressão LZX do XAVATAR).
+    path = sdk / "src/kernel/xboxkrnl/xboxkrnl_modules.cpp"
+    text = path.read_text()
+    if marker not in text:
+        anchor = "REX_EXPORT_STUB(__imp__LDICreateDecompression);\n"
+        if anchor not in text:
+            raise SystemExit(f"patch anchor not found in {path}: LDI stubs")
+        text = text.replace(
+            anchor,
+            "// NACHO_AVATAR: LDI* implementados no app (avatar/xam_avatar_exports.cpp).\n",
+            1,
+        )
+        for stub in (
+            "REX_EXPORT_STUB(__imp__LDIDecompress);\n",
+            "REX_EXPORT_STUB(__imp__LDIDestroyDecompression);\n",
+            "REX_EXPORT_STUB(__imp__LDIResetDecompression);\n",
+        ):
+            if stub not in text:
+                raise SystemExit(f"patch anchor not found in {path}: {stub.strip()}")
+            text = text.replace(stub, "", 1)
+        path.write_text(text)
+        print(f"patched: {path}")
+    else:
+        print(f"already patched: {path}")
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <rexglue-sdk-dir>", file=sys.stderr)
@@ -852,6 +917,7 @@ def main() -> int:
     patch_exception_handler(sdk)
     patch_host_stack(sdk)
     patch_present_counter(sdk)
+    patch_avatar_exports(sdk)
     fix_generated_gotos(pathlib.Path.cwd())
     print("Nacho ReXGlue patches applied")
     return 0

@@ -38,6 +38,7 @@
 #include <rex/ui/windowed_app.h>
 #include <rex/ui/windowed_app_context_sdl.h>
 
+#include "avatar/avatar_profile.h"
 #include "dcc_init.h"
 
 #if REX_PLATFORM_ANDROID
@@ -58,6 +59,8 @@ std::atomic<int> g_crash_fd{-1};
 char g_crash_path[512] = "/sdcard/Doritos/nacho-crash.txt";
 
 void SetHostPaths(std::string game_data) {
+  // Avatar: AvatarAssetPack.toc/manifest.bin vivem na pasta do jogo.
+  dcc::SetAvatarGameDir(game_data);
   std::lock_guard lock(g_paths_mutex);
   g_game_data_path = std::move(game_data);
 }

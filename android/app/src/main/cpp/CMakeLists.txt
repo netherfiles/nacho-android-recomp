@@ -73,6 +73,12 @@ set(REX_SDK_INCLUDES
 add_library(main SHARED
     main.cpp
     "${REXSDK_DIR}/src/ui/rex_app.cpp"
+    # Avatar de verdade (adaptado do Nacho-recomp, GPLv3; ver avatar/CREDITS.md).
+    # Os stubs equivalentes do SDK são removidos por tools/patch_rexglue.py.
+    avatar/xam_avatar_exports.cpp
+    avatar/xam_avatar_assets.cpp
+    avatar/lzx_frame.cpp
+    avatar/avatar_awards.cpp
 )
 
 if(EXISTS "${DCC_GENERATED_DIR}/default/sources.cmake")
@@ -102,7 +108,7 @@ target_include_directories(main PRIVATE
 target_compile_definitions(main PRIVATE
     DCC_ANDROID=1
     REXGLUE_BUILD_CONFIG="${CMAKE_BUILD_TYPE}")
-target_link_libraries(main PRIVATE rex::ui rex::runtime SDL3::SDL3)
+target_link_libraries(main PRIVATE rex::ui rex::runtime SDL3::SDL3 mspack)
 
 # The Xenos plugin is dlopened by name from the native library directory.
 if(TARGET rexgpu-xenos)
