@@ -24,6 +24,8 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <thread>
+#include <chrono>
 #include <string>
 #include <utility>
 
@@ -129,6 +131,35 @@ void InstallCrashHandler() {
   for (const int sig : {SIGSEGV, SIGABRT, SIGILL, SIGFPE, SIGBUS}) {
     ::sigaction(sig, &action, nullptr);
   }
+}
+
+// The SDK installs its own SIGSEGV/SIGILL handler for guest faults after
+// JNI_OnLoad, replacing ours. Reclaim the signals it does not own, and
+// leave an atexit marker so a clean exit is distinguishable from a kill.
+void InstallLateDiagnostics() {
+  struct sigaction action {};
+  action.sa_handler = CrashHandler;
+  action.sa_flags = SA_RESETHAND;
+  sigemptyset(&action.sa_mask);
+  for (const int sig : {SIGABRT, SIGFPE, SIGBUS, SIGTERM}) {
+    ::sigaction(sig, &action, nullptr);
+  }
+  std::atexit([]() {
+    int fd = g_crash_fd.load();
+    if (fd >= 0) {
+      const char msg[] = "\n=== atexit: clean native exit ===\n";
+      ssize_t unused = ::write(fd, msg, sizeof(msg) - 1);
+      (void)unused;
+      ::fsync(fd);
+    }
+  });
+  std::thread([]() {
+    for (int i = 0;; ++i) {
+      std::this_thread::sleep_for(std::chrono::seconds(2));
+      REXLOG_INFO("nacho heartbeat {}", i);
+      rex::FlushLogging();
+    }
+  }).detach();
 }
 
 // ApplicationInfo.nativeLibraryDir without JNI: the load path of this library.
@@ -254,6 +285,7 @@ int RunAndroidApp(int argc, char** argv) {
   }
   rex::FlushLogging();
 
+  InstallLateDiagnostics();
   if (!rex::InitializeAndroidSystemForApplicationContext()) {
     REXLOG_ERROR("android_main: InitializeAndroidSystemForApplicationContext failed");
     return EXIT_FAILURE;

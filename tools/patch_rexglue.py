@@ -487,6 +487,73 @@ def fix_generated_gotos(root: pathlib.Path) -> None:
     print(f"cross-function goto fix: {fixed} replaced")
 
 
+def patch_exception_handler(sdk: pathlib.Path) -> None:
+    path = sdk / "src/core/exception_handler_posix.cpp"
+    text = path.read_text()
+    if "NACHO_CRASH_DUMP" in text:
+        print(f"already patched: {path}")
+        return
+    anchor = "#include <signal.h>\n"
+    if anchor not in text:
+        raise SystemExit(f"patch anchor not found in {path}: includes")
+    text = text.replace(anchor, anchor + "#include <fcntl.h>\n#include <unistd.h>\n#include <cstdio>\n#include <cstdlib>\n#include <unwind.h>\n", 1)
+    old = """      return;
+    }
+  }
+}
+
+void ExceptionHandler::Install"""
+    new = """      return;
+    }
+  }
+  // NACHO_CRASH_DUMP: no handler claimed this fault. Record it where a
+  // phone-only test can read it, then abort instead of re-executing the
+  // faulting instruction forever.
+  {
+    int fd = ::open("/sdcard/Doritos/nacho-crash.txt",
+                    O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd >= 0) {
+      char buf[256];
+      int n = std::snprintf(
+          buf, sizeof(buf),
+          "\\n=== unhandled fault signal %d addr %p pc 0x%llx ===\\n",
+          signal_number, signal_info ? signal_info->si_addr : nullptr,
+          (unsigned long long)ex.pc());
+      if (n > 0) {
+        ssize_t unused = ::write(fd, buf, (size_t)n);
+        (void)unused;
+      }
+      struct NachoTrace { int fd; int depth; };
+      NachoTrace trace{fd, 0};
+      _Unwind_Backtrace(
+          [](_Unwind_Context* ctx, void* arg) -> _Unwind_Reason_Code {
+            auto* t = static_cast<NachoTrace*>(arg);
+            char line[64];
+            int m = std::snprintf(line, sizeof(line), "  #%02d 0x%llx\\n",
+                                  t->depth++,
+                                  (unsigned long long)_Unwind_GetIP(ctx));
+            if (m > 0) {
+              ssize_t unused = ::write(t->fd, line, (size_t)m);
+              (void)unused;
+            }
+            return t->depth > 40 ? _URC_END_OF_STACK : _URC_NO_REASON;
+          },
+          &trace);
+      ::fsync(fd);
+      ::close(fd);
+    }
+  }
+  std::abort();
+}
+
+void ExceptionHandler::Install"""
+    if old not in text:
+        raise SystemExit(f"patch anchor not found in {path}: unhandled path")
+    text = text.replace(old, new, 1)
+    path.write_text(text)
+    print(f"patched: {path}")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <rexglue-sdk-dir>", file=sys.stderr)
@@ -499,6 +566,7 @@ def main() -> int:
     patch_mmio_handler(sdk)
     patch_xmemory(sdk)
     patch_xma(sdk)
+    patch_exception_handler(sdk)
     fix_generated_gotos(pathlib.Path.cwd())
     print("Nacho ReXGlue patches applied")
     return 0
