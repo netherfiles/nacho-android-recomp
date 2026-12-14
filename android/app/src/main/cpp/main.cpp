@@ -204,8 +204,21 @@ int RunAndroidApp(int argc, char** argv) {
   rex::cvar::ApplyEnvironment();
 
   // Keep a log next to the game so a phone-only test can still be debugged.
+  // Archive the previous run's log first so each launch starts a fresh
+  // nacho-log.txt instead of appending to (and rotating) the old one.
   if (!game_data.empty()) {
-    const std::string log_path = game_data + "/nacho-log.txt";
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path log_file = fs::path(game_data) / "nacho-log.txt";
+    const fs::path prev_file = fs::path(game_data) / "nacho-log-prev.txt";
+    fs::remove(prev_file, ec);
+    ec.clear();
+    fs::rename(log_file, prev_file, ec);
+    for (int i = 1; i <= 9; ++i) {
+      ec.clear();
+      fs::remove(fs::path(game_data) / ("nacho-log." + std::to_string(i)), ec);
+    }
+    const std::string log_path = log_file.string();
     if (FILE* probe = std::fopen(log_path.c_str(), "a")) {
       std::fclose(probe);
       rex::cvar::SetFlagByName("log_file", log_path);
