@@ -1387,7 +1387,7 @@ void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
             const long nacho_size = std::ftell(nacho_file);
             if (nacho_size > 0 && nacho_size <= 64 * 1024 * 1024 &&
                 std::fseek(nacho_file, 0, SEEK_SET) == 0) {
-              std::vector<uint8_t> nacho_blob(size_t(nacho_size));
+              std::vector<uint8_t> nacho_blob(static_cast<size_t>(nacho_size));
               if (std::fread(nacho_blob.data(), 1, nacho_blob.size(),
                              nacho_file) == nacho_blob.size()) {
                 nacho_extra_bytes += nacho_blob.size();
@@ -1696,6 +1696,92 @@ bool NachoTryCustomDriver(VulkanInstance::Functions& ifn) {
     print(f"patched: {cpp}")
 
 
+def patch_fpscr_and_runtime_compat(sdk: pathlib.Path) -> None:
+    """Fix two SDK compile breaks seen in CI run #47.
+
+    1. fpscr.h (rex/platform/fpscr.h in the pinned SDK, rex/arch/fpscr.h
+       in other layouts): the aarch64 setcsr passes a u32 to
+       `msr fpcr, %0`. The instruction needs a 64-bit register; when the
+       compiler allocates a w register the assembler rejects it
+       ("invalid operand for instruction: msr fpcr, x8/w8"). Cast to
+       u64 so the operand is always an x register. This is latent in
+       the pinned SDK and only bites in TUs/register allocations that
+       materialize the value in a w register, which is why earlier
+       runs compiled.
+    2. Some SDK trees in the CI cache reference `guest_memory_` on the
+       Runtime class while the runtime header in the same tree only
+       declares `memory_` ("no member named 'guest_memory_' in
+       'rex::runtime::Runtime'"). On the pinned SDK there are no such
+       references and this is a no-op; when they exist and the header
+       does not declare the member, rewrite the references to the
+       declared `memory_` member so the tree compiles as one version.
+    """
+    for rel in ("include/rex/platform/fpscr.h", "include/rex/arch/fpscr.h"):
+        path = sdk / rel
+        if not path.is_file():
+            continue
+        text = path.read_text()
+        if "NACHO_FPSCR_U64" in text:
+            print(f"already patched: {path}")
+            continue
+        old = '__asm__ __volatile__("msr fpcr, %0" : : "r"(csr));'
+        if old not in text:
+            print(f"warning: fpscr setcsr anchor moved in {path}, skipped")
+            continue
+        new = ('__asm__ __volatile__("msr fpcr, %0" : : '
+               '"r"(static_cast<u64>(csr)));  // NACHO_FPSCR_U64')
+        path.write_text(text.replace(old, new, 1))
+        print(f"patched: {path}")
+
+    # Repair a vexing-parse bug shipped in the periodic pipeline-cache
+    # dump (run #47): `std::vector<uint8_t> nacho_blob(size_t(n));`
+    # declares a function, not a vector. Fix it even when the cache
+    # patch marker is already present in a cached SDK tree.
+    cache_cpp = sdk / "src/graphics/vulkan/pipeline_cache.cpp"
+    if cache_cpp.is_file():
+        text = cache_cpp.read_text()
+        broken = "std::vector<uint8_t> nacho_blob(size_t(nacho_size));"
+        if broken in text:
+            cache_cpp.write_text(text.replace(
+                broken,
+                "std::vector<uint8_t> nacho_blob("
+                "static_cast<size_t>(nacho_size));",
+                1))
+            print(f"patched (vexing-parse repair): {cache_cpp}")
+
+    runtime_headers = [
+        p for p in (sdk / "include").rglob("runtime.h")
+    ] + [
+        p for p in (sdk / "include").rglob("title_runtime.h")
+    ]
+    declares_guest_memory = any(
+        "guest_memory_" in p.read_text(errors="ignore")
+        for p in runtime_headers
+    )
+    if declares_guest_memory:
+        return
+    for root in (sdk / "src", sdk / "include"):
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if path.suffix not in (".cpp", ".h", ".hpp", ".cc"):
+                continue
+            text = path.read_text(errors="ignore")
+            if "guest_memory_" not in text:
+                continue
+            # Only rewrite member-access references (obj.guest_memory_,
+            # ptr->guest_memory_, this->guest_memory_ via bare use in a
+            # member function is covered by the bare-name fallback below
+            # only when the file also mentions Runtime).
+            new_text = text.replace(".guest_memory_", ".memory_")
+            new_text = new_text.replace("->guest_memory_", "->memory_")
+            if new_text == text and "Runtime" in text:
+                new_text = text.replace("guest_memory_", "memory_")
+            if new_text != text:
+                path.write_text(new_text)
+                print(f"patched (guest_memory_ compat): {path}")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <rexglue-sdk-dir>", file=sys.stderr)
@@ -1714,6 +1800,7 @@ def main() -> int:
     patch_avatar_exports(sdk)
     patch_vulkan_pipeline_cache(sdk)
     patch_vulkan_custom_driver(sdk)
+    patch_fpscr_and_runtime_compat(sdk)
     fix_generated_gotos(pathlib.Path.cwd())
     print("Nacho ReXGlue patches applied")
     return 0

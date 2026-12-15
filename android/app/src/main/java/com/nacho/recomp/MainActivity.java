@@ -437,6 +437,14 @@ public final class MainActivity extends Activity {
     /** Desempenho: FPS cap (the in-game monitor panel is always on). */
     private View performancePage() {
         LinearLayout page = optionsPage();
+        // Driver first: it was below the fold after the toggles and the
+        // professor could not find it (run #46 test).
+        page.addView(optionRow("Driver Vulkan", driverSpinner));
+        driverStatus = note("");
+        page.addView(driverStatus);
+        page.addView(note("RADV: coloque o zip do driver em " + DRIVER_DIR
+                + " e selecione RADV Xclipse; se ele falhar, o jogo volta "
+                + "sozinho pro driver do sistema."));
         page.addView(optionRow("Limite de FPS", fpsSpinner));
         page.addView(note("O cap segura o menu e a pista no mesmo ritmo e evita o "
                 + "aquecimento que derruba o FPS (throttling térmico). 60 é o "
@@ -447,15 +455,9 @@ public final class MainActivity extends Activity {
         page.addView(optionRow("Submit Vulkan", submitSpinner));
         page.addView(optionRow("Frames incompletos", skipIncompleteSpinner));
         page.addView(optionRow("Threads de shader", pipelineThreadsSpinner));
-        page.addView(optionRow("Driver Vulkan", driverSpinner));
-        driverStatus = note("");
-        page.addView(driverStatus);
         page.addView(note("Opções experimentais de desempenho: o caminho rápido "
                 + "desliga sincronizações GPU/CPU caras. Se algo quebrar ou sumir "
-                + "na pista, volte uma de cada vez pro modo preciso e teste de novo. "
-                + "RADV: coloque o zip do driver em " + DRIVER_DIR
-                + " e selecione RADV Xclipse; se ele falhar, o jogo volta "
-                + "sozinho pro driver do sistema."));
+                + "na pista, volte uma de cada vez pro modo preciso e teste de novo."));
         return page;
     }
 
