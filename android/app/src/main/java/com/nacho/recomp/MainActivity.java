@@ -30,11 +30,15 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Launcher with swipeable tabs over the bundled background art
@@ -46,7 +50,7 @@ import java.util.List;
  * Tabs (swipe sideways with page snap, or tap the tab titles):
  *   Jogar       - game-file status, storage permission, big play button
  *   Graficos    - internal resolution, frame generation
- *   Desempenho  - FPS cap
+ *   Desempenho  - FPS cap, performance toggles, Vulkan driver (RADV)
  *   Relatorios  - tail of nacho-log.txt (nacho perf lines + recent errors)
  *
  * Options are persisted in SharedPreferences and mirrored to
@@ -90,6 +94,12 @@ public final class MainActivity extends Activity {
     private static final int[] VIDEO_MODES = {720, 540};
     private static final String[] VIDEO_MODE_LABELS =
             {"1280x720 (padrão)", "960x540 (leve)"};
+    // Custom Vulkan driver: 0 = system, 1 = RADV Xclipse from
+    // /sdcard/Doritos/driver/ (zip or .so dropped there by the user).
+    private static final String[] DRIVER_VALUES = {"system", "radv"};
+    private static final String[] DRIVER_LABELS =
+            {"Sistema (padrão)", "RADV Xclipse (pasta driver)"};
+    static final String DRIVER_DIR = GAME_DIR + "/driver";
 
     private TextView status;
     private TextView reportText;
@@ -101,6 +111,9 @@ public final class MainActivity extends Activity {
     private Spinner anisoSpinner;
     private Spinner videoModeSpinner;
     private Spinner submitSpinner;
+    private Spinner driverSpinner;
+    private TextView driverStatus;
+    private boolean driverExtracting;
     private PagerScrollView pager;
     private final List<View> pages = new ArrayList<>();
     private final List<TextView> tabViews = new ArrayList<>();
@@ -249,6 +262,8 @@ public final class MainActivity extends Activity {
         submitSpinner = optionSpinner(
                 new String[]{"Agrupado (experimental)", "A cada buffer (padrão)"},
                 indexOf(TOGGLES, prefs.getInt("submit_each_buffer", 1)));
+        driverSpinner = optionSpinner(DRIVER_LABELS,
+                "radv".equals(prefs.getString("vulkan_driver", "system")) ? 1 : 0);
 
         // ---- Tab header (clickable titles, neon indicator) ----
         LinearLayout tabHeader = new LinearLayout(this);
@@ -413,9 +428,15 @@ public final class MainActivity extends Activity {
         page.addView(optionRow("Filtro anisotrópico", anisoSpinner));
         page.addView(optionRow("Modo de vídeo do guest", videoModeSpinner));
         page.addView(optionRow("Submit Vulkan", submitSpinner));
+        page.addView(optionRow("Driver Vulkan", driverSpinner));
+        driverStatus = note("");
+        page.addView(driverStatus);
         page.addView(note("Opções experimentais de desempenho: o caminho rápido "
                 + "desliga sincronizações GPU/CPU caras. Se algo quebrar ou sumir "
-                + "na pista, volte uma de cada vez pro modo preciso e teste de novo."));
+                + "na pista, volte uma de cada vez pro modo preciso e teste de novo. "
+                + "RADV: coloque o zip do driver em " + DRIVER_DIR
+                + " e selecione RADV Xclipse; se ele falhar, o jogo volta "
+                + "sozinho pro driver do sistema."));
         return page;
     }
 
@@ -606,6 +627,114 @@ public final class MainActivity extends Activity {
         return null;
     }
 
+    /**
+     * Driver folder status for the Desempenho tab. The user drops the
+     * RADV zip (or the extracted .so) in /sdcard/Doritos/driver/; a zip
+     * is extracted here once so native only ever sees the .so. Shows
+     * name/version from meta.json when present.
+     */
+    private void refreshDriverStatus() {
+        if (driverStatus == null) {
+            return;
+        }
+        File dir = new File(DRIVER_DIR);
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File so = new File(dir, "vulkan.radeon.so");
+        File zip = findDriverZip(dir);
+        if (!so.isFile() && zip != null && !driverExtracting) {
+            driverExtracting = true;
+            driverStatus.setText("Driver: extraindo " + zip.getName() + "…");
+            new Thread(() -> {
+                boolean ok = extractDriverZip(zip, dir);
+                runOnUiThread(() -> {
+                    driverExtracting = false;
+                    Diag.log("driver extract " + zip.getName() + " ok=" + ok);
+                    refreshDriverStatus();
+                });
+            }).start();
+            return;
+        }
+        if (so.isFile()) {
+            String meta = readDriverMeta(new File(dir, "meta.json"));
+            driverStatus.setText("Driver encontrado: " + so.getName()
+                    + " (" + (so.length() / (1024 * 1024)) + " MB)"
+                    + (meta.isEmpty() ? "" : " — " + meta));
+        } else {
+            driverStatus.setText("Driver não encontrado: coloque o zip do "
+                    + "RADV Xclipse em " + DRIVER_DIR);
+        }
+    }
+
+    private File findDriverZip(File dir) {
+        File[] files = dir.listFiles((d, name) ->
+                name.toLowerCase().endsWith(".zip"));
+        return files != null && files.length > 0 ? files[0] : null;
+    }
+
+    private boolean extractDriverZip(File zip, File dir) {
+        try (ZipInputStream in = new ZipInputStream(new FileInputStream(zip))) {
+            ZipEntry entry;
+            byte[] buffer = new byte[64 * 1024];
+            while ((entry = in.getNextEntry()) != null) {
+                String name = new File(entry.getName()).getName();
+                if (!name.equals("vulkan.radeon.so")
+                        && !name.equals("meta.json")
+                        && !name.endsWith(".so")) {
+                    continue;
+                }
+                File out = new File(dir, name);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    int read;
+                    while ((read = in.read(buffer)) > 0) {
+                        fos.write(buffer, 0, read);
+                    }
+                }
+            }
+            return new File(dir, "vulkan.radeon.so").isFile();
+        } catch (IOException e) {
+            Diag.logThrowable("extractDriverZip", e);
+            return false;
+        }
+    }
+
+    /** "name (driverVersion)" from the driver package meta.json. */
+    private String readDriverMeta(File metaFile) {
+        if (!metaFile.isFile()) {
+            return "";
+        }
+        try {
+            byte[] bytes = new byte[(int) Math.min(metaFile.length(), 8192)];
+            try (FileInputStream in = new FileInputStream(metaFile)) {
+                int read = in.read(bytes);
+                if (read <= 0) {
+                    return "";
+                }
+            }
+            String json = new String(bytes, StandardCharsets.UTF_8);
+            String name = jsonString(json, "name");
+            String version = jsonString(json, "driverVersion");
+            if (name.isEmpty()) {
+                return "";
+            }
+            return version.isEmpty() ? name : name + " (" + version + ")";
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
+    private String jsonString(String json, String key) {
+        String needle = "\"" + key + "\"";
+        int at = json.indexOf(needle);
+        if (at < 0) {
+            return "";
+        }
+        int colon = json.indexOf(':', at + needle.length());
+        int open = colon < 0 ? -1 : json.indexOf('"', colon);
+        int close = open < 0 ? -1 : json.indexOf('"', open + 1);
+        return close < 0 ? "" : json.substring(open + 1, close);
+    }
+
     /** Persist options to SharedPreferences and to the file native reads. */
     private void saveOptions() {
         if (fpsSpinner == null) {
@@ -619,6 +748,7 @@ public final class MainActivity extends Activity {
         int aniso = TOGGLES[anisoSpinner.getSelectedItemPosition()];
         int videoMode = VIDEO_MODES[videoModeSpinner.getSelectedItemPosition()];
         int submit = TOGGLES[submitSpinner.getSelectedItemPosition()];
+        String driver = DRIVER_VALUES[driverSpinner.getSelectedItemPosition()];
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putInt("fps_cap", fpsCap)
                 .putInt("resolution_scale", resScale)
@@ -628,6 +758,7 @@ public final class MainActivity extends Activity {
                 .putInt("anisotropic", aniso)
                 .putInt("video_mode", videoMode)
                 .putInt("submit_each_buffer", submit)
+                .putString("vulkan_driver", driver)
                 .apply();
         try (FileWriter writer = new FileWriter(
                 new File(GAME_DIR, "nacho-options.txt"))) {
@@ -639,6 +770,7 @@ public final class MainActivity extends Activity {
             writer.write("anisotropic=" + aniso + "\n");
             writer.write("video_mode=" + videoMode + "\n");
             writer.write("submit_each_buffer=" + submit + "\n");
+            writer.write("vulkan_driver=" + driver + "\n");
         } catch (IOException e) {
             Diag.logThrowable("saveOptions", e);
         }
@@ -659,6 +791,7 @@ public final class MainActivity extends Activity {
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
         }
+        refreshDriverStatus();
         File xexFile = new File(GAME_DIR, "default.xex");
         File dataPak = new File(GAME_DIR, "data.pak");
         boolean xex = xexFile.isFile();

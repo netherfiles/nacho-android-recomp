@@ -1255,6 +1255,224 @@ void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
     print(f"patched: {cpp}")
 
 
+def patch_vulkan_custom_driver(sdk: pathlib.Path) -> None:
+    """Custom Vulkan ICD (RADV Xclipse) instead of the system loader.
+
+    The SDK loads libvulkan.so and takes vkGetInstanceProcAddr /
+    vkDestroyInstance from it; everything else already goes through
+    vkGetInstanceProcAddr. A Mesa Android ICD (vulkan.radeon.so from
+    JimVulkan/radv-xclipse, verified: arm64, exports only
+    vk_icdGetInstanceProcAddr / vk_icdNegotiateLoaderICDInterfaceVersion /
+    vk_icdGetPhysicalDeviceProcAddr, and provides VK_KHR_android_surface
+    itself) can therefore replace the loader wholesale: its
+    vk_icdGetInstanceProcAddr becomes our vkGetInstanceProcAddr.
+
+    main.cpp copies the driver from /sdcard/Doritos/driver/ into the
+    app's internal storage (dlopen from shared storage is blocked by
+    W^X / linker namespaces) and writes the internal path into
+    `nacho_vulkan_driver_path` via dlsym before graphics init. Empty
+    path = system driver, the default.
+
+    Fallback: the custom driver is probed first (dlopen, negotiate,
+    create a throwaway instance, enumerate a physical device, log its
+    name/driver version). Any failure logs NACHO_DRIVER and falls back
+    to the system loader in the same launch.
+    """
+    cpp = sdk / "src/ui/vulkan/vulkan_instance.cpp"
+    if not cpp.is_file():
+        print(f"warning: {cpp} not found, custom driver skipped")
+        return
+    text = cpp.read_text()
+    if "NACHO_DRIVER" in text:
+        print(f"already patched: {cpp}")
+        return
+
+    anchor = '#include <rex/ui/vulkan/presenter.h>\n'
+    if anchor not in text:
+        print(f"warning: include anchor moved in {cpp}, custom driver skipped")
+        return
+    text = text.replace(
+        anchor,
+        anchor + "#ifndef _WIN32\n#include <dlfcn.h>  // NACHO_DRIVER\n#endif\n",
+        1,
+    )
+
+    helper = r'''
+// NACHO_DRIVER: custom Vulkan ICD (RADV Xclipse) support. main.cpp
+// writes the internal-storage path of the driver .so here via dlsym
+// before graphics init; empty means the system driver. See
+// tools/patch_rexglue.py (patch_vulkan_custom_driver).
+extern "C" char nacho_vulkan_driver_path[512] = {0};
+namespace {
+void* nacho_driver_handle = nullptr;
+PFN_vkGetInstanceProcAddr nacho_icd_gipa = nullptr;
+void NachoDestroyInstance(VkInstance instance,
+                          const VkAllocationCallbacks* allocator) {
+  if (nacho_icd_gipa) {
+    const auto destroy = PFN_vkDestroyInstance(
+        nacho_icd_gipa(instance, "vkDestroyInstance"));
+    if (destroy) {
+      destroy(instance, allocator);
+    }
+  }
+}
+// Probe the custom ICD and, on success, wire it into `ifn` in place of
+// the system loader. Any failure logs NACHO_DRIVER and returns false so
+// the caller falls back to libvulkan.so in the same launch.
+bool NachoTryCustomDriver(VulkanInstance::Functions& ifn) {
+#ifndef _WIN32
+  if (!nacho_vulkan_driver_path[0]) {
+    return false;
+  }
+  REXLOG_INFO("NACHO_DRIVER: trying custom Vulkan driver {}", nacho_vulkan_driver_path);
+  void* handle = dlopen(nacho_vulkan_driver_path, RTLD_NOW | RTLD_LOCAL);
+  if (!handle) {
+    REXLOG_ERROR("NACHO_DRIVER: dlopen failed: {} - falling back to system driver",
+                 dlerror() ? dlerror() : "unknown error");
+    return false;
+  }
+  const auto gipa = PFN_vkGetInstanceProcAddr(
+      dlsym(handle, "vk_icdGetInstanceProcAddr"));
+  if (!gipa) {
+    REXLOG_ERROR("NACHO_DRIVER: no vk_icdGetInstanceProcAddr - falling back to system driver");
+    dlclose(handle);
+    return false;
+  }
+  if (const auto negotiate =
+          reinterpret_cast<VkResult (*)(uint32_t*)>(
+              dlsym(handle, "vk_icdNegotiateLoaderICDInterfaceVersion"))) {
+    uint32_t interface_version = 7;
+    negotiate(&interface_version);
+    REXLOG_INFO("NACHO_DRIVER: ICD interface version {}", interface_version);
+  }
+  nacho_icd_gipa = gipa;  // so NachoDestroyInstance works for the probe
+  // Probe: a throwaway instance + one physical device. This catches a
+  // driver for the wrong GPU before the real instance creation, while
+  // falling back is still possible.
+  const auto create_instance =
+      PFN_vkCreateInstance(gipa(nullptr, "vkCreateInstance"));
+  const auto enumerate_devices = PFN_vkEnumeratePhysicalDevices(
+      gipa(nullptr, "vkEnumeratePhysicalDevices"));
+  if (!create_instance || !enumerate_devices) {
+    REXLOG_ERROR("NACHO_DRIVER: missing vkCreateInstance/vkEnumeratePhysicalDevices - falling back to system driver");
+    dlclose(handle);
+    return false;
+  }
+  VkApplicationInfo app_info{};
+  app_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+  app_info.apiVersion = VK_MAKE_API_VERSION(0, 1, 1, 0);
+  VkInstanceCreateInfo create_info{};
+  create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+  create_info.pApplicationInfo = &app_info;
+  VkInstance probe_instance = VK_NULL_HANDLE;
+  const VkResult probe_result =
+      create_instance(&create_info, nullptr, &probe_instance);
+  if (probe_result != VK_SUCCESS || !probe_instance) {
+    REXLOG_ERROR("NACHO_DRIVER: probe vkCreateInstance failed ({}) - falling back to system driver",
+                 int(probe_result));
+    dlclose(handle);
+    return false;
+  }
+  uint32_t device_count = 0;
+  enumerate_devices(probe_instance, &device_count, nullptr);
+  if (!device_count) {
+    REXLOG_ERROR("NACHO_DRIVER: no physical device - falling back to system driver");
+    NachoDestroyInstance(probe_instance, nullptr);
+    dlclose(handle);
+    return false;
+  }
+  VkPhysicalDevice probe_device = VK_NULL_HANDLE;
+  uint32_t one = 1;
+  enumerate_devices(probe_instance, &one, &probe_device);
+  if (const auto get_properties = PFN_vkGetPhysicalDeviceProperties(
+          gipa(probe_instance, "vkGetPhysicalDeviceProperties"))) {
+    VkPhysicalDeviceProperties properties{};
+    get_properties(probe_device, &properties);
+    REXLOG_INFO("NACHO_DRIVER: custom driver OK - device '{}' driverVersion={:#x} apiVersion={}.{}.{}",
+                properties.deviceName, properties.driverVersion,
+                VK_API_VERSION_MAJOR(properties.apiVersion),
+                VK_API_VERSION_MINOR(properties.apiVersion),
+                VK_API_VERSION_PATCH(properties.apiVersion));
+  }
+  NachoDestroyInstance(probe_instance, nullptr);
+  nacho_driver_handle = handle;  // kept open for the process lifetime
+  ifn.vkGetInstanceProcAddr = gipa;
+  ifn.vkDestroyInstance = &NachoDestroyInstance;
+  return true;
+#else
+  (void)ifn;
+  return false;
+#endif
+}
+}  // namespace
+
+'''
+    anchor = "std::unique_ptr<VulkanInstance> VulkanInstance::Create("
+    if anchor not in text:
+        print(f"warning: Create anchor moved in {cpp}, custom driver skipped")
+        return
+    text = text.replace(anchor, helper.lstrip("\n") + anchor, 1)
+
+    old = """#else
+  loader_loaded = vulkan_instance->loader_.Load(platform::lib_names::kVulkanLoader);
+  if (!loader_loaded) {
+    REXLOG_ERROR("Failed to load {}", platform::lib_names::kVulkanLoader);
+    return nullptr;
+  }
+#endif
+"""
+    new = """#else
+  // NACHO_DRIVER: custom ICD first (probed, with fallback), system
+  // loader otherwise.
+  const bool nacho_custom_driver = NachoTryCustomDriver(ifn);
+  if (nacho_custom_driver) {
+    loader_loaded = true;
+  } else {
+    if (nacho_vulkan_driver_path[0]) {
+      REXLOG_INFO("NACHO_DRIVER: using system driver (fallback)");
+    } else {
+      REXLOG_INFO("NACHO_DRIVER: using system driver");
+    }
+    loader_loaded = vulkan_instance->loader_.Load(platform::lib_names::kVulkanLoader);
+    if (!loader_loaded) {
+      REXLOG_ERROR("Failed to load {}", platform::lib_names::kVulkanLoader);
+      return nullptr;
+    }
+  }
+#endif
+"""
+    if old not in text:
+        print(f"warning: loader anchor moved in {cpp}, custom driver skipped")
+        return
+    text = text.replace(old, new, 1)
+
+    old = """#define XE_VULKAN_LOAD_LOADER_FUNCTION(name) \\
+  functions_loaded &= (ifn.name = vulkan_instance->loader_.GetSymbol<PFN_##name>(#name)) != nullptr;
+  XE_VULKAN_LOAD_LOADER_FUNCTION(vkGetInstanceProcAddr);
+  XE_VULKAN_LOAD_LOADER_FUNCTION(vkDestroyInstance);
+#undef XE_VULKAN_LOAD_LOADER_FUNCTION
+"""
+    new = """#if !REX_PLATFORM_MAC
+  if (!nacho_custom_driver) {
+#endif
+#define XE_VULKAN_LOAD_LOADER_FUNCTION(name) \\
+  functions_loaded &= (ifn.name = vulkan_instance->loader_.GetSymbol<PFN_##name>(#name)) != nullptr;
+    XE_VULKAN_LOAD_LOADER_FUNCTION(vkGetInstanceProcAddr);
+    XE_VULKAN_LOAD_LOADER_FUNCTION(vkDestroyInstance);
+#undef XE_VULKAN_LOAD_LOADER_FUNCTION
+#if !REX_PLATFORM_MAC
+  }
+#endif
+"""
+    if old not in text:
+        print(f"warning: loader-function anchor moved in {cpp}, custom driver skipped")
+        return
+    text = text.replace(old, new, 1)
+
+    cpp.write_text(text)
+    print(f"patched: {cpp}")
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(f"usage: {sys.argv[0]} <rexglue-sdk-dir>", file=sys.stderr)
@@ -1272,6 +1490,7 @@ def main() -> int:
     patch_present_pacing(sdk)
     patch_avatar_exports(sdk)
     patch_vulkan_pipeline_cache(sdk)
+    patch_vulkan_custom_driver(sdk)
     fix_generated_gotos(pathlib.Path.cwd())
     print("Nacho ReXGlue patches applied")
     return 0

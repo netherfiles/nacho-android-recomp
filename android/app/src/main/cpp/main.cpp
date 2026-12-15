@@ -16,6 +16,7 @@
 #include <jni.h>
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <unwind.h>
 
@@ -87,6 +88,7 @@ struct NachoOptions {
   int occlusion_query = 0;     // 0 = fake count, 1 = host queries
   int anisotropic = 0;         // 0 = off, 1 = 8x override
   int video_mode = 720;        int submit_each_buffer = 1;  // vulkan_submit_on_primary_buffer_end        // guest video mode height: 720 or 540
+  std::string vulkan_driver = "system";  // "system" or "radv" (custom ICD)
 };
 
 NachoOptions ReadNachoOptions(const std::string& game_data) {
@@ -118,6 +120,9 @@ NachoOptions ReadNachoOptions(const std::string& game_data) {
       options.video_mode = value;
     } else if (std::sscanf(line, "submit_each_buffer=%d", &value) == 1) {
       options.submit_each_buffer = value;
+    } else if (char driver[64];
+               std::sscanf(line, "vulkan_driver=%63s", driver) == 1) {
+      options.vulkan_driver = driver;
     }
   }
   std::fclose(file);
@@ -131,6 +136,7 @@ NachoOptions ReadNachoOptions(const std::string& game_data) {
   options.anisotropic = options.anisotropic ? 1 : 0;
   if (options.video_mode != 540) options.video_mode = 720;
   options.submit_each_buffer = options.submit_each_buffer ? 1 : 0;
+  if (options.vulkan_driver != "radv") options.vulkan_driver = "system";
   return options;
 }
 
@@ -146,6 +152,67 @@ void ApplyPacingOptions(const NachoOptions& options) {
           dlsym(RTLD_DEFAULT, "nacho_frame_gen"))) {
     gen->store(options.frame_gen, std::memory_order_relaxed);
   }
+}
+
+// Custom Vulkan driver (RADV Xclipse): the professor drops the driver
+// zip/.so in <game>/driver/ (the launcher extracts the zip there), but
+// dlopen from shared storage is blocked by W^X / linker namespaces, so
+// copy the .so into the app's internal storage and hand that path to
+// the SDK via the nacho_vulkan_driver_path global (NACHO_DRIVER patch
+// in tools/patch_rexglue.py). The SDK probes the ICD and falls back to
+// the system driver in the same launch if anything fails. Returns a
+// human-readable status for the log.
+std::string PrepareVulkanDriver(const std::string& game_data,
+                                const NachoOptions& options) {
+  if (options.vulkan_driver != "radv") {
+    return "system";
+  }
+  namespace fs = std::filesystem;
+  const fs::path driver_dir = fs::path(game_data) / "driver";
+  fs::path source = driver_dir / "vulkan.radeon.so";
+  std::error_code ec;
+  if (!fs::is_regular_file(source, ec)) {
+    // Any other .so in driver/ counts (renamed driver builds).
+    source.clear();
+    for (const auto& entry : fs::directory_iterator(driver_dir, ec)) {
+      if (entry.is_regular_file(ec) &&
+          entry.path().extension() == ".so") {
+        source = entry.path();
+        break;
+      }
+    }
+    if (source.empty()) {
+      return "radv requested but no .so in " + driver_dir.string() +
+             " (system fallback)";
+    }
+  }
+  const char* internal = SDL_GetAndroidInternalStoragePath();
+  if (!internal || !*internal) {
+    return "radv requested but internal storage unavailable (system fallback)";
+  }
+  const fs::path dest_dir = fs::path(internal) / "driver";
+  fs::create_directories(dest_dir, ec);
+  const fs::path dest = dest_dir / source.filename();
+  const auto source_size = fs::file_size(source, ec);
+  ec.clear();
+  const auto dest_size = fs::file_size(dest, ec);
+  if (ec || dest_size != source_size) {
+    ec.clear();
+    if (!fs::copy_file(source, dest, fs::copy_options::overwrite_existing,
+                       ec)) {
+      return "radv copy to internal storage failed: " + ec.message() +
+             " (system fallback)";
+    }
+  }
+  ::chmod(dest.c_str(), 0755);
+  auto* path_global =
+      static_cast<char*>(dlsym(RTLD_DEFAULT, "nacho_vulkan_driver_path"));
+  if (!path_global) {
+    return "radv staged but SDK global missing (system fallback)";
+  }
+  std::snprintf(path_global, 512, "%s", dest.c_str());
+  return "radv staged at " + dest.string() + " (from " + source.string() +
+         ")";
 }
 
 void WriteRaw(int fd, const char* text) {
@@ -453,6 +520,7 @@ int RunAndroidApp(int argc, char** argv) {
   // IMMEDIATE (tearing + spin), keep MAILBOX under the pacing cap.
   const NachoOptions options = ReadNachoOptions(game_data);
   ApplyPacingOptions(options);
+  const std::string driver_status = PrepareVulkanDriver(game_data, options);
   rex::cvar::SetFlagByName("resolution_scale",
                            std::to_string(options.resolution_scale));
   rex::cvar::SetFlagByName("vulkan_allow_present_mode_immediate", "false");
@@ -487,6 +555,8 @@ int RunAndroidApp(int argc, char** argv) {
       options.fps_cap, options.resolution_scale, options.frame_gen,
       options.memexport_readback, options.occlusion_query, options.anisotropic,
       options.video_mode, options.submit_each_buffer);
+  REXLOG_INFO("NACHO_DRIVER: option={} {}", options.vulkan_driver,
+              driver_status);
 
   if (game_data.empty()) {
     REXLOG_ERROR("android_main: no game data directory");
