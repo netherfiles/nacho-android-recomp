@@ -79,12 +79,28 @@ public final class MainActivity extends Activity {
     private static final int[] FRAME_GENS = {1, 2};
     private static final String[] FRAME_GEN_LABELS =
             {"Desligado", "2x (experimental)"};
+    // Performance A/B toggles: 0 = fast path (default), 1 = accurate.
+    private static final int[] TOGGLES = {0, 1};
+    private static final String[] MEMEXPORT_LABELS =
+            {"Desligado (rápido)", "Ligado (preciso)"};
+    private static final String[] OCCLUSION_LABELS =
+            {"Contagem falsa (rápido)", "Real (preciso)"};
+    private static final String[] ANISO_LABELS =
+            {"Desligado (rápido)", "8x (nítido)"};
+    private static final int[] VIDEO_MODES = {720, 540};
+    private static final String[] VIDEO_MODE_LABELS =
+            {"1280x720 (padrão)", "960x540 (leve)"};
 
     private TextView status;
     private TextView reportText;
     private Spinner fpsSpinner;
     private Spinner resSpinner;
     private Spinner frameGenSpinner;
+    private Spinner memexportSpinner;
+    private Spinner occlusionSpinner;
+    private Spinner anisoSpinner;
+    private Spinner videoModeSpinner;
+    private Spinner submitSpinner;
     private PagerScrollView pager;
     private final List<View> pages = new ArrayList<>();
     private final List<TextView> tabViews = new ArrayList<>();
@@ -222,6 +238,17 @@ public final class MainActivity extends Activity {
                 indexOf(RES_SCALES, prefs.getInt("resolution_scale", 1)));
         frameGenSpinner = optionSpinner(FRAME_GEN_LABELS,
                 indexOf(FRAME_GENS, prefs.getInt("frame_gen", 1)));
+        memexportSpinner = optionSpinner(MEMEXPORT_LABELS,
+                indexOf(TOGGLES, prefs.getInt("memexport_readback", 0)));
+        occlusionSpinner = optionSpinner(OCCLUSION_LABELS,
+                indexOf(TOGGLES, prefs.getInt("occlusion_query", 0)));
+        anisoSpinner = optionSpinner(ANISO_LABELS,
+                indexOf(TOGGLES, prefs.getInt("anisotropic", 0)));
+        videoModeSpinner = optionSpinner(VIDEO_MODE_LABELS,
+                indexOf(VIDEO_MODES, prefs.getInt("video_mode", 720)));
+        submitSpinner = optionSpinner(
+                new String[]{"Agrupado (experimental)", "A cada buffer (padrão)"},
+                indexOf(TOGGLES, prefs.getInt("submit_each_buffer", 1)));
 
         // ---- Tab header (clickable titles, neon indicator) ----
         LinearLayout tabHeader = new LinearLayout(this);
@@ -381,8 +408,14 @@ public final class MainActivity extends Activity {
         page.addView(note("O cap segura o menu e a pista no mesmo ritmo e evita o "
                 + "aquecimento que derruba o FPS (throttling térmico). 60 é o "
                 + "recomendado; ilimitado cozinha o aparelho."));
-        page.addView(note("O painel de monitoramento (FPS, bateria e status térmico) "
-                + "fica sempre visível durante o jogo, no canto superior esquerdo."));
+        page.addView(optionRow("Readback memexport", memexportSpinner));
+        page.addView(optionRow("Occlusion query", occlusionSpinner));
+        page.addView(optionRow("Filtro anisotrópico", anisoSpinner));
+        page.addView(optionRow("Modo de vídeo do guest", videoModeSpinner));
+        page.addView(optionRow("Submit Vulkan", submitSpinner));
+        page.addView(note("Opções experimentais de desempenho: o caminho rápido "
+                + "desliga sincronizações GPU/CPU caras. Se algo quebrar ou sumir "
+                + "na pista, volte uma de cada vez pro modo preciso e teste de novo."));
         return page;
     }
 
@@ -581,16 +614,31 @@ public final class MainActivity extends Activity {
         int fpsCap = FPS_CAPS[fpsSpinner.getSelectedItemPosition()];
         int resScale = RES_SCALES[resSpinner.getSelectedItemPosition()];
         int frameGen = FRAME_GENS[frameGenSpinner.getSelectedItemPosition()];
+        int memexport = TOGGLES[memexportSpinner.getSelectedItemPosition()];
+        int occlusion = TOGGLES[occlusionSpinner.getSelectedItemPosition()];
+        int aniso = TOGGLES[anisoSpinner.getSelectedItemPosition()];
+        int videoMode = VIDEO_MODES[videoModeSpinner.getSelectedItemPosition()];
+        int submit = TOGGLES[submitSpinner.getSelectedItemPosition()];
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putInt("fps_cap", fpsCap)
                 .putInt("resolution_scale", resScale)
                 .putInt("frame_gen", frameGen)
+                .putInt("memexport_readback", memexport)
+                .putInt("occlusion_query", occlusion)
+                .putInt("anisotropic", aniso)
+                .putInt("video_mode", videoMode)
+                .putInt("submit_each_buffer", submit)
                 .apply();
         try (FileWriter writer = new FileWriter(
                 new File(GAME_DIR, "nacho-options.txt"))) {
             writer.write("fps_cap=" + fpsCap + "\n");
             writer.write("resolution_scale=" + resScale + "\n");
             writer.write("frame_gen=" + frameGen + "\n");
+            writer.write("memexport_readback=" + memexport + "\n");
+            writer.write("occlusion_query=" + occlusion + "\n");
+            writer.write("anisotropic=" + aniso + "\n");
+            writer.write("video_mode=" + videoMode + "\n");
+            writer.write("submit_each_buffer=" + submit + "\n");
         } catch (IOException e) {
             Diag.logThrowable("saveOptions", e);
         }

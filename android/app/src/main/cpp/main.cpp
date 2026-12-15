@@ -15,6 +15,7 @@
 #include <fcntl.h>
 #include <jni.h>
 #include <signal.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #include <unwind.h>
 
@@ -78,6 +79,14 @@ struct NachoOptions {
   int fps_cap = 60;          // 0 = unlimited
   int resolution_scale = 1;  // integer draw scale: 1=720p 2=1440p 3=2160p
   int frame_gen = 1;         // 1 = off, 2 = duplication pacing 2x
+  // Performance A/B toggles (Desempenho tab). Defaults are the fast path:
+  // memexport readback and host occlusion queries both force mid-frame
+  // GPU/CPU synchronization; anisotropic_override=3 (8x) taxes texture
+  // sampling on a tile GPU. All reversible from the launcher, no rebuild.
+  int memexport_readback = 0;  // 0 = off (fast), 1 = on (accurate)
+  int occlusion_query = 0;     // 0 = fake count, 1 = host queries
+  int anisotropic = 0;         // 0 = off, 1 = 8x override
+  int video_mode = 720;        int submit_each_buffer = 1;  // vulkan_submit_on_primary_buffer_end        // guest video mode height: 720 or 540
 };
 
 NachoOptions ReadNachoOptions(const std::string& game_data) {
@@ -99,6 +108,16 @@ NachoOptions ReadNachoOptions(const std::string& game_data) {
       options.resolution_scale = value;
     } else if (std::sscanf(line, "frame_gen=%d", &value) == 1) {
       options.frame_gen = value;
+    } else if (std::sscanf(line, "memexport_readback=%d", &value) == 1) {
+      options.memexport_readback = value;
+    } else if (std::sscanf(line, "occlusion_query=%d", &value) == 1) {
+      options.occlusion_query = value;
+    } else if (std::sscanf(line, "anisotropic=%d", &value) == 1) {
+      options.anisotropic = value;
+    } else if (std::sscanf(line, "video_mode=%d", &value) == 1) {
+      options.video_mode = value;
+    } else if (std::sscanf(line, "submit_each_buffer=%d", &value) == 1) {
+      options.submit_each_buffer = value;
     }
   }
   std::fclose(file);
@@ -107,6 +126,11 @@ NachoOptions ReadNachoOptions(const std::string& game_data) {
     options.resolution_scale = 1;
   }
   if (options.frame_gen != 2) options.frame_gen = 1;
+  options.memexport_readback = options.memexport_readback ? 1 : 0;
+  options.occlusion_query = options.occlusion_query ? 1 : 0;
+  options.anisotropic = options.anisotropic ? 1 : 0;
+  if (options.video_mode != 540) options.video_mode = 720;
+  options.submit_each_buffer = options.submit_each_buffer ? 1 : 0;
   return options;
 }
 
@@ -242,12 +266,28 @@ void InstallLateDiagnostics() {
     for (int i = 1;; ++i) {
       std::this_thread::sleep_for(std::chrono::seconds(10));
       long rss_kb = -1;
+      long threads = -1;
       if (FILE* f = std::fopen("/proc/self/status", "r")) {
         char line[256];
         while (std::fgets(line, sizeof(line), f)) {
-          if (std::sscanf(line, "VmRSS: %ld kB", &rss_kb) == 1) break;
+          std::sscanf(line, "VmRSS: %ld kB", &rss_kb);
+          std::sscanf(line, "Threads: %ld", &threads);
         }
         std::fclose(f);
+      }
+      // Process CPU time (user+sys) delta over the window: >100% means
+      // multiple cores busy; low CPU + low FPS points at GPU/sync waits.
+      static double last_cpu_s = -1.0;
+      double cpu_pct = -1.0;
+      {
+        struct rusage ru {};
+        if (getrusage(RUSAGE_SELF, &ru) == 0) {
+          const double cpu_s =
+              ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 +
+              ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
+          if (last_cpu_s >= 0.0) cpu_pct = (cpu_s - last_cpu_s) * 10.0;
+          last_cpu_s = cpu_s;
+        }
       }
       bool counter_just_found = false;
       if (!counter) {
@@ -273,8 +313,10 @@ void InstallLateDiagnostics() {
         last_frames = frames;
         last_generated = gen_frames;
       }
-      REXLOG_INFO("nacho perf t={}s fps_avg={:.1f} gen_fps={:.1f} rss={}MB",
-                  i * 10, fps, gen_fps, rss_kb / 1024);
+      REXLOG_INFO(
+          "nacho perf t={}s fps_avg={:.1f} gen_fps={:.1f} cpu={:.0f}% "
+          "threads={} rss={}MB",
+          i * 10, fps, gen_fps, cpu_pct, threads, rss_kb / 1024);
     }
   }).detach();
 }
@@ -415,14 +457,36 @@ int RunAndroidApp(int argc, char** argv) {
                            std::to_string(options.resolution_scale));
   rex::cvar::SetFlagByName("vulkan_allow_present_mode_immediate", "false");
   rex::cvar::SetFlagByName("vsync", "true");
+  // Performance toggles. NOTE the readback trap in this SDK: the Vulkan
+  // override (vulkan_readback_memexport=false) only applies when it is
+  // NON-default, so by default the generic readback_memexport=true wins
+  // and every memexport forces a mid-frame GPU->CPU sync. Setting the
+  // generic flag is the only reliable off switch.
+  rex::cvar::SetFlagByName("readback_memexport",
+                           options.memexport_readback ? "true" : "false");
+  rex::cvar::SetFlagByName("occlusion_query_enable",
+                           options.occlusion_query ? "true" : "false");
+  rex::cvar::SetFlagByName("anisotropic_override",
+                           options.anisotropic ? "3" : "0");
+  rex::cvar::SetFlagByName("vulkan_log_debug_messages", "false");
+  rex::cvar::SetFlagByName("vulkan_submit_on_primary_buffer_end",
+                           options.submit_each_buffer ? "true" : "false");
+  if (options.video_mode == 540) {
+    rex::cvar::SetFlagByName("video_mode_width", "960");
+    rex::cvar::SetFlagByName("video_mode_height", "540");
+  }
 
   rex::InitLoggingEarly();
 
   REXLOG_INFO("android_main: app={} lib_dir={} protect_zero={}", kAppIdentifier, lib_dir,
               rex::cvar::GetFlagByName("protect_zero"));
   REXLOG_INFO("android_main: game data dir={}", game_data);
-  REXLOG_INFO("nacho options fps_cap={} resolution_scale={} frame_gen={}",
-              options.fps_cap, options.resolution_scale, options.frame_gen);
+  REXLOG_INFO(
+      "nacho options fps_cap={} resolution_scale={} frame_gen={} "
+      "memexport_readback={} occlusion_query={} anisotropic={} video_mode={} submit_each_buffer={}",
+      options.fps_cap, options.resolution_scale, options.frame_gen,
+      options.memexport_readback, options.occlusion_query, options.anisotropic,
+      options.video_mode, options.submit_each_buffer);
 
   if (game_data.empty()) {
     REXLOG_ERROR("android_main: no game data directory");
