@@ -1817,6 +1817,21 @@ def patch_fpscr_and_runtime_compat(sdk: pathlib.Path) -> None:
         if not path.is_file():
             continue
         text = path.read_text()
+        # Repair the first version of this patch (runs #48-#50): the
+        # marker was a // comment placed before setcsr's closing
+        # brace, commenting the brace out and leaving the function
+        # unclosed -- the parse error then cascaded into whichever
+        # headers came next (libc++ __iterator/pointer_traits, simde),
+        # which looked like a poisoned CI cache but was ours.
+        broken = '"r"(static_cast<u64>(csr)));  // NACHO_FPSCR_U64 }'
+        if broken in text:
+            text = text.replace(
+                broken,
+                '"r"(static_cast<u64>(csr))); } /* NACHO_FPSCR_U64 */',
+                1)
+            path.write_text(text)
+            print(f"patched (fpscr brace repair): {path}")
+            continue
         if "NACHO_FPSCR_U64" in text:
             print(f"already patched: {path}")
             continue
@@ -1825,7 +1840,7 @@ def patch_fpscr_and_runtime_compat(sdk: pathlib.Path) -> None:
             print(f"warning: fpscr setcsr anchor moved in {path}, skipped")
             continue
         new = ('__asm__ __volatile__("msr fpcr, %0" : : '
-               '"r"(static_cast<u64>(csr)));  // NACHO_FPSCR_U64')
+               '"r"(static_cast<u64>(csr))); /* NACHO_FPSCR_U64 */')
         path.write_text(text.replace(old, new, 1))
         print(f"patched: {path}")
 
