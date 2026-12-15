@@ -1,6 +1,24 @@
 cmake_minimum_required(VERSION 3.25)
 project(dcc_android LANGUAGES C CXX)
 
+# Fail loudly if the NDK toolchain is not really in effect. Run #49
+# compiled a cache-restored template file against a stale sysroot
+# and died with a bare "'jni.h' file not found"; a clear message
+# here distinguishes a poisoned .cxx/CMakeCache from a code error.
+if(NOT ANDROID)
+    message(FATAL_ERROR
+        "dcc_android must be configured with the Android NDK toolchain "
+        "(ANDROID is not set). Stale .cxx/CMakeCache restored from CI "
+        "cache? Bump NACHO_CACHE_EPOCH in android/app/build.gradle.kts.")
+endif()
+if(CMAKE_SYSROOT AND NOT EXISTS "${CMAKE_SYSROOT}/usr/include/jni.h")
+    message(FATAL_ERROR
+        "jni.h not found under CMAKE_SYSROOT=${CMAKE_SYSROOT}. The NDK "
+        "sysroot does not match this runner (stale .cxx/CMakeCache "
+        "restored from CI cache?). Bump NACHO_CACHE_EPOCH in "
+        "android/app/build.gradle.kts to force a clean reconfigure.")
+endif()
+
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -44,7 +62,7 @@ set(SDL_POWER ON CACHE BOOL "" FORCE)
 find_program(NACHO_PYTHON3 NAMES python3 REQUIRED)
 execute_process(
     COMMAND "${NACHO_PYTHON3}" "${REX_PROJECT_ROOT}/tools/patch_rexglue.py"
-            "${REXSDK_DIR}"
+            "${REXSDK_DIR}" --from-cmake
     WORKING_DIRECTORY "${REX_PROJECT_ROOT}"
     RESULT_VARIABLE NACHO_PATCH_RESULT
     OUTPUT_VARIABLE NACHO_PATCH_OUTPUT

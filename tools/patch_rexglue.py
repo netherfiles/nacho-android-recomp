@@ -1888,11 +1888,53 @@ def patch_fpscr_and_runtime_compat(sdk: pathlib.Path) -> None:
                 print(f"patched (guest_memory_ compat): {path}")
 
 
+def clean_poisoned_workspace(sdk: pathlib.Path, from_cmake: bool) -> None:
+    """Remove cache-restored debris that is not in the repository.
+
+    Run #49 failed in 2m compiling app/src/main/cpp/native-lib.cpp
+    ('jni.h' file not found) -- a file that does not exist in the repo
+    (only CMakeLists.txt, avatar/ and main.cpp live there) and that
+    our CMakeLists never references (explicit source list, no glob).
+    It can only have come from the fixed-key CI cache restoring an
+    old workspace snapshot over the checkout, together with a stale
+    android/app/.cxx whose build.ninja still lists the template file
+    and whose CMakeCache points at another runner's NDK sysroot --
+    hence jni.h missing. The same frozen cache poisoned the SDK tree
+    in runs #47/#48 (see ensure_pinned_sdk).
+
+    Deleting the stray template source is always safe: nothing in the
+    repo references its symbols. Deleting .cxx/build is only safe
+    before Gradle starts, so it is skipped when CMake invokes us
+    mid-configure (--from-cmake); in that path the NACHO_CACHE_EPOCH
+    cmake argument in build.gradle.kts is what forces AGP to wipe
+    and reconfigure .cxx instead of trusting the restored metadata.
+    """
+    repo_root = sdk.resolve().parent
+    cpp_dir = repo_root / "android/app/src/main/cpp"
+    if not (cpp_dir / "CMakeLists.txt").is_file():
+        return  # not the CI layout (e.g. local scan); touch nothing
+    stray = cpp_dir / "native-lib.cpp"
+    if stray.is_file():
+        stray.unlink()
+        print(f"removed cache-restored template file: {stray}")
+    if from_cmake:
+        return
+    for stale in (repo_root / "android/app/.cxx",
+                  repo_root / "android/app/build"):
+        if stale.is_dir():
+            shutil.rmtree(stale, ignore_errors=True)
+            print(f"removed stale native build dir: {stale}")
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(f"usage: {sys.argv[0]} <rexglue-sdk-dir>", file=sys.stderr)
+    args = [a for a in sys.argv[1:] if a != "--from-cmake"]
+    from_cmake = "--from-cmake" in sys.argv[1:]
+    if len(args) != 1:
+        print(f"usage: {sys.argv[0]} <rexglue-sdk-dir> [--from-cmake]",
+              file=sys.stderr)
         return 2
-    sdk = pathlib.Path(sys.argv[1])
+    sdk = pathlib.Path(args[0])
+    clean_poisoned_workspace(sdk, from_cmake)
     if not (sdk / "src/system/mmio_handler.cpp").is_file():
         print(f"not a ReXGlue SDK checkout: {sdk}", file=sys.stderr)
         return 2

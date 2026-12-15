@@ -24,6 +24,16 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf(
+                    // Cache-bust epoch: the CI cache (fixed key, never
+                    // re-saved on exact hit) restores a stale
+                    // android/app/.cxx whose metadata AGP would trust,
+                    // skipping reconfigure and compiling cache-restored
+                    // debris (run #49: template native-lib.cpp against
+                    // another runner's sysroot, 'jni.h' not found).
+                    // Changing any cmake argument makes AGP wipe .cxx
+                    // and reconfigure from scratch. Bump this number
+                    // whenever the restored cache smells poisoned again.
+                    "-DNACHO_CACHE_EPOCH=2",
                     "-DANDROID_STL=c++_shared",
                     "-DCMAKE_BUILD_TYPE=Release",
                     "-DREX_PROJECT_ROOT=$repoRoot",
