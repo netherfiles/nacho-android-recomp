@@ -8,8 +8,104 @@ fails loudly instead of silently producing an APK without the diagnostics.
 
 from __future__ import annotations
 
+import os
 import pathlib
+import re
+import shutil
+import subprocess
 import sys
+
+# Pinned SDK identity (must match .github/workflows/android.yml env).
+SDK_COMMIT = "0c7b01a0ac0479801757507d80533f662fa0815d"
+SDK_REPO = "https://github.com/rexglue/rexglue-sdk.git"
+ANDROID_PATCH_URL = (
+    "https://raw.githubusercontent.com/EvilNathan/cod3-android/"
+    "f9b9dc4563756b01ffeb821d2db4aa56853943b8/android/patches/"
+    "rexglue-android.patch"
+)
+
+
+def _sdk_tree_is_pinned(sdk: pathlib.Path) -> tuple[bool, str]:
+    """Detect a mixed/foreign SDK tree restored from the CI cache.
+
+    The workflow caches the whole rexglue-sdk directory under a fixed
+    key and actions/cache does not re-save on an exact hit, so a tree
+    saved by an older/different run can be restored forever. Runs #47
+    and #48 compiled against a tree that is NOT the pinned 0.10.0:
+    #47 saw include/rex/arch/fpscr.h (pinned layout is rex/platform/)
+    and guest_memory_ references the pinned runtime header does not
+    declare; #48 then failed inside libc++ __iterator headers, the
+    classic symptom of a header tree mixed across versions.
+    """
+    if not (sdk / "include/rex/platform/fpscr.h").is_file():
+        return False, "include/rex/platform/fpscr.h missing"
+    if (sdk / "include/rex/arch/fpscr.h").is_file():
+        return False, "include/rex/arch/fpscr.h present (newer SDK layout)"
+    for root in (sdk / "src", sdk / "include/rex"):
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if path.suffix not in (".cpp", ".h", ".hpp", ".cc"):
+                continue
+            if path.is_symlink() or not path.is_file():
+                continue
+            if "guest_memory_" in path.read_text(errors="ignore"):
+                return False, f"guest_memory_ reference in {path}"
+    return True, "pinned layout"
+
+
+def ensure_pinned_sdk(sdk: pathlib.Path) -> None:
+    """Self-heal a poisoned CI cache without touching the workflow.
+
+    If the restored SDK tree is not the pinned one, re-fetch the
+    pinned commit + Android patch exactly like the workflow's own
+    download step, then let the normal patches apply. This runs in
+    the workflow step that already has network access. Set
+    NACHO_SDK_SELFHEAL=0 to disable (local experiments). On any fetch
+    failure we keep the existing tree and let the compat rewrites
+    below do their best, rather than failing harder.
+    """
+    ok, why = _sdk_tree_is_pinned(sdk)
+    if ok:
+        print(f"SDK tree OK: {why}")
+        return
+    print(f"warning: SDK tree is not the pinned 0.10.0 ({why})")
+    if os.environ.get("NACHO_SDK_SELFHEAL") == "0":
+        print("warning: self-heal disabled via NACHO_SDK_SELFHEAL=0")
+        return
+    fresh = sdk.with_name(sdk.name + ".nacho-fresh")
+    try:
+        if fresh.exists():
+            shutil.rmtree(fresh)
+        fresh.mkdir(parents=True)
+        def run(*args: str, cwd: pathlib.Path | None = None) -> None:
+            subprocess.run(args, cwd=cwd, check=True)
+        run("git", "init", "-q", str(fresh))
+        run("git", "remote", "add", "origin", SDK_REPO, cwd=fresh)
+        run("git", "fetch", "-q", "--depth", "1", "origin", SDK_COMMIT,
+            cwd=fresh)
+        run("git", "checkout", "-q", "FETCH_HEAD", cwd=fresh)
+        run("git", "submodule", "update", "--init", "--recursive",
+            "--depth", "1", "--quiet", cwd=fresh)
+        patch_file = fresh / "rexglue-android.patch"
+        run("curl", "-fsSL", "-o", str(patch_file), ANDROID_PATCH_URL)
+        with patch_file.open("rb") as fh:
+            subprocess.run(
+                ["patch", "-p1", "--forward", "--fuzz=0"],
+                cwd=fresh, stdin=fh, check=True)
+        patch_file.unlink()
+        (fresh / ".nacho-ready").touch()
+        ok, why = _sdk_tree_is_pinned(fresh)
+        if not ok:
+            raise RuntimeError(f"fresh tree still not pinned: {why}")
+        shutil.rmtree(sdk)
+        fresh.rename(sdk)
+        print(f"SDK tree self-healed to pinned commit {SDK_COMMIT}")
+    except Exception as exc:  # keep building with what we have
+        print(f"warning: SDK self-heal failed ({exc}); "
+              "continuing with existing tree")
+        if fresh.exists():
+            shutil.rmtree(fresh, ignore_errors=True)
 
 
 def replace_once(path: pathlib.Path, old: str, new: str, marker: str) -> None:
@@ -1760,23 +1856,33 @@ def patch_fpscr_and_runtime_compat(sdk: pathlib.Path) -> None:
     )
     if declares_guest_memory:
         return
-    for root in (sdk / "src", sdk / "include"):
+    # Strictly scoped fallback (only reached when self-heal could not
+    # restore the pinned tree): SDK sources and rex headers only,
+    # never symlinks, never vendored/third-party code, never anything
+    # outside the SDK dir -- in particular this can never touch NDK
+    # or libc++ headers. Member-access references only, plus bare
+    # use inside Runtime member functions.
+    sdk_resolved = sdk.resolve()
+    for root in (sdk / "src", sdk / "include/rex"):
         if not root.is_dir():
             continue
         for path in root.rglob("*"):
             if path.suffix not in (".cpp", ".h", ".hpp", ".cc"):
                 continue
+            if path.is_symlink() or not path.is_file():
+                continue
+            if any(part in ("third_party", "extern", "vendor")
+                   for part in path.parts):
+                continue
+            if sdk_resolved not in path.resolve().parents:
+                continue
             text = path.read_text(errors="ignore")
             if "guest_memory_" not in text:
                 continue
-            # Only rewrite member-access references (obj.guest_memory_,
-            # ptr->guest_memory_, this->guest_memory_ via bare use in a
-            # member function is covered by the bare-name fallback below
-            # only when the file also mentions Runtime).
             new_text = text.replace(".guest_memory_", ".memory_")
             new_text = new_text.replace("->guest_memory_", "->memory_")
-            if new_text == text and "Runtime" in text:
-                new_text = text.replace("guest_memory_", "memory_")
+            if new_text == text and "Runtime::" in text:
+                new_text = re.sub(r"\bguest_memory_\b", "memory_", text)
             if new_text != text:
                 path.write_text(new_text)
                 print(f"patched (guest_memory_ compat): {path}")
@@ -1790,6 +1896,7 @@ def main() -> int:
     if not (sdk / "src/system/mmio_handler.cpp").is_file():
         print(f"not a ReXGlue SDK checkout: {sdk}", file=sys.stderr)
         return 2
+    ensure_pinned_sdk(sdk)
     patch_function_dispatcher(sdk)
     patch_mmio_handler(sdk)
     patch_xmemory(sdk)
