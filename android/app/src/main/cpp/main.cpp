@@ -87,7 +87,18 @@ struct NachoOptions {
   int memexport_readback = 0;  // 0 = off (fast), 1 = on (accurate)
   int occlusion_query = 0;     // 0 = fake count, 1 = host queries
   int anisotropic = 0;         // 0 = off, 1 = 8x override
-  int video_mode = 720;        int submit_each_buffer = 1;  // vulkan_submit_on_primary_buffer_end        // guest video mode height: 720 or 540
+  int video_mode = 720;        // guest video mode height: 720 or 540
+  int submit_each_buffer = 0;  // 0 = grouped submits (less CPU), 1 = per buffer
+  // Async pipeline compilation: by default the SDK SKIPS presenting a
+  // frame that used a placeholder pipeline, which reads as a visible
+  // FPS drop whenever a new shader appears. Presenting it (placeholder
+  // draw may be missing for a frame or two) keeps cadence smooth.
+  int skip_incomplete_frames = 0;  // 0 = present, 1 = skip (SDK default)
+  // Pipeline creation threads: SDK default is 3/4 of cores (6 on the
+  // S24 FE), competing with the guest during gameplay compilations and
+  // feeding sustained CPU/heat (run #45: cpu 240-267% sustained, FPS
+  // decaying 60 -> 31 over two minutes). 2 is plenty with the cache.
+  int pipeline_threads = 2;
   std::string vulkan_driver = "system";  // "system" or "radv" (custom ICD)
 };
 
@@ -120,6 +131,10 @@ NachoOptions ReadNachoOptions(const std::string& game_data) {
       options.video_mode = value;
     } else if (std::sscanf(line, "submit_each_buffer=%d", &value) == 1) {
       options.submit_each_buffer = value;
+    } else if (std::sscanf(line, "skip_incomplete_frames=%d", &value) == 1) {
+      options.skip_incomplete_frames = value;
+    } else if (std::sscanf(line, "pipeline_threads=%d", &value) == 1) {
+      options.pipeline_threads = value;
     } else if (char driver[64];
                std::sscanf(line, "vulkan_driver=%63s", driver) == 1) {
       options.vulkan_driver = driver;
@@ -134,8 +149,14 @@ NachoOptions ReadNachoOptions(const std::string& game_data) {
   options.memexport_readback = options.memexport_readback ? 1 : 0;
   options.occlusion_query = options.occlusion_query ? 1 : 0;
   options.anisotropic = options.anisotropic ? 1 : 0;
-  if (options.video_mode != 540) options.video_mode = 720;
+  if (options.video_mode != 540 && options.video_mode != 480) {
+    options.video_mode = 720;
+  }
   options.submit_each_buffer = options.submit_each_buffer ? 1 : 0;
+  options.skip_incomplete_frames = options.skip_incomplete_frames ? 1 : 0;
+  if (options.pipeline_threads < 1 || options.pipeline_threads > 6) {
+    options.pipeline_threads = 2;
+  }
   if (options.vulkan_driver != "radv") options.vulkan_driver = "system";
   return options;
 }
@@ -326,6 +347,23 @@ void InstallLateDiagnostics() {
         dlsym(RTLD_DEFAULT, "nacho_present_count"));
     auto* generated = static_cast<std::atomic<unsigned long long>*>(
         dlsym(RTLD_DEFAULT, "nacho_generated_count"));
+    // NACHO_FRAME_STATS histogram (buckets <=17/20/25/33/50/100/>100 ms)
+    // + sum/max, for p50/p95/p99 and hitch counts per window. Averages
+    // hid the run #45 drops (near 60 with falls to 40/35/30).
+    auto* frame_hist = static_cast<std::atomic<unsigned long long>*>(
+        dlsym(RTLD_DEFAULT, "nacho_frame_hist"));
+    auto* frame_sum = static_cast<std::atomic<unsigned long long>*>(
+        dlsym(RTLD_DEFAULT, "nacho_frame_sum_ns"));
+    auto* frame_max = static_cast<std::atomic<unsigned long long>*>(
+        dlsym(RTLD_DEFAULT, "nacho_frame_max_ns"));
+    unsigned long long last_hist[7] = {};
+    unsigned long long last_sum = 0;
+    if (frame_hist) {
+      for (int b = 0; b < 7; ++b) {
+        last_hist[b] = frame_hist[b].load(std::memory_order_relaxed);
+      }
+    }
+    if (frame_sum) last_sum = frame_sum->load(std::memory_order_relaxed);
     unsigned long long last_frames =
         counter ? counter->load(std::memory_order_relaxed) : 0;
     unsigned long long last_generated =
@@ -380,10 +418,59 @@ void InstallLateDiagnostics() {
         last_frames = frames;
         last_generated = gen_frames;
       }
+      // Frame-time distribution for this window (real frames only).
+      // Percentiles are bucket upper bounds (<=17/20/25/33/50/100 ms,
+      // 999 = over 100 ms); ft_max is the true worst frame.
+      double ft_avg = -1.0;
+      double ft_max = -1.0;
+      long ft_p50 = -1, ft_p95 = -1, ft_p99 = -1;
+      unsigned long long over25 = 0, over33 = 0;
+      if (frame_hist && frame_sum) {
+        static constexpr long kBucketMs[7] = {17, 20, 25, 33, 50, 100, 999};
+        unsigned long long delta_hist[7];
+        unsigned long long total = 0;
+        for (int b = 0; b < 7; ++b) {
+          const unsigned long long cur =
+              frame_hist[b].load(std::memory_order_relaxed);
+          delta_hist[b] = cur - last_hist[b];
+          last_hist[b] = cur;
+          total += delta_hist[b];
+        }
+        const unsigned long long sum =
+            frame_sum->load(std::memory_order_relaxed);
+        if (total > 0) {
+          ft_avg = static_cast<double>(sum - last_sum) / 1e6 /
+                   static_cast<double>(total);
+          auto percentile = [&](double q) {
+            const unsigned long long target =
+                static_cast<unsigned long long>(total * q) + 1;
+            unsigned long long acc = 0;
+            for (int b = 0; b < 7; ++b) {
+              acc += delta_hist[b];
+              if (acc >= target) return kBucketMs[b];
+            }
+            return kBucketMs[6];
+          };
+          ft_p50 = percentile(0.50);
+          ft_p95 = percentile(0.95);
+          ft_p99 = percentile(0.99);
+          over25 = delta_hist[3] + delta_hist[4] + delta_hist[5] +
+                   delta_hist[6];
+          over33 = delta_hist[4] + delta_hist[5] + delta_hist[6];
+        }
+        last_sum = sum;
+        if (frame_max) {
+          ft_max = static_cast<double>(
+                       frame_max->exchange(0, std::memory_order_relaxed)) /
+                   1e6;
+        }
+      }
       REXLOG_INFO(
           "nacho perf t={}s fps_avg={:.1f} gen_fps={:.1f} cpu={:.0f}% "
-          "threads={} rss={}MB",
-          i * 10, fps, gen_fps, cpu_pct, threads, rss_kb / 1024);
+          "threads={} rss={}MB ft_avg={:.1f}ms ft_p50<={}ms "
+          "ft_p95<={}ms ft_p99<={}ms ft_max={:.1f}ms over25={} over33={}",
+          i * 10, fps, gen_fps, cpu_pct, threads, rss_kb / 1024, ft_avg,
+          ft_p50, ft_p95, ft_p99, ft_max, over25, over33);
     }
   }).detach();
 }
@@ -539,10 +626,25 @@ int RunAndroidApp(int argc, char** argv) {
   rex::cvar::SetFlagByName("vulkan_log_debug_messages", "false");
   rex::cvar::SetFlagByName("vulkan_submit_on_primary_buffer_end",
                            options.submit_each_buffer ? "true" : "false");
+  rex::cvar::SetFlagByName("vulkan_async_skip_incomplete_frames",
+                           options.skip_incomplete_frames ? "true" : "false");
+  rex::cvar::SetFlagByName("vulkan_pipeline_creation_threads",
+                           std::to_string(options.pipeline_threads));
+  // Below-720p internal resolution via the guest video mode. The
+  // kernel clamps the reported mode to >=640x480, so 854x480 is the
+  // floor; whether the game actually renders smaller depends on it
+  // honoring the reported mode (the log/present size will tell).
   if (options.video_mode == 540) {
     rex::cvar::SetFlagByName("video_mode_width", "960");
     rex::cvar::SetFlagByName("video_mode_height", "540");
+  } else if (options.video_mode == 480) {
+    rex::cvar::SetFlagByName("video_mode_width", "854");
+    rex::cvar::SetFlagByName("video_mode_height", "480");
   }
+  // Guest threads must NOT be pinned to host cores 0-5 (the little
+  // A520 cluster on Exynos): SDK default already ignores affinities,
+  // pin it so a stray dcc.toml cannot re-enable the pinning.
+  rex::cvar::SetFlagByName("ignore_thread_affinities", "true");
 
   rex::InitLoggingEarly();
 
@@ -551,10 +653,12 @@ int RunAndroidApp(int argc, char** argv) {
   REXLOG_INFO("android_main: game data dir={}", game_data);
   REXLOG_INFO(
       "nacho options fps_cap={} resolution_scale={} frame_gen={} "
-      "memexport_readback={} occlusion_query={} anisotropic={} video_mode={} submit_each_buffer={}",
+      "memexport_readback={} occlusion_query={} anisotropic={} video_mode={} "
+      "submit_each_buffer={} skip_incomplete_frames={} pipeline_threads={}",
       options.fps_cap, options.resolution_scale, options.frame_gen,
       options.memexport_readback, options.occlusion_query, options.anisotropic,
-      options.video_mode, options.submit_each_buffer);
+      options.video_mode, options.submit_each_buffer,
+      options.skip_incomplete_frames, options.pipeline_threads);
   REXLOG_INFO("NACHO_DRIVER: option={} {}", options.vulkan_driver,
               driver_status);
 

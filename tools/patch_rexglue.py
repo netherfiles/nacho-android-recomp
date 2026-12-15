@@ -820,6 +820,13 @@ def patch_present_pacing(sdk: pathlib.Path) -> None:
         present path, so the generated frame is identical to the real
         one. It only evens out present cadence on high-refresh panels;
         `nacho_generated_count` keeps the log honest about real fps.
+      - NACHO_FRAME_STATS: real-frame interval histogram
+        (`nacho_frame_hist`, buckets <=17/20/25/33/50/100/>100 ms),
+        sum and max, so the 10 s perf summary can report p50/p95/p99
+        and hitch counts instead of only an average that hides drops
+        (run #45: near 60 fps with falls to 40/35/30).
+      - Hybrid pacing: sleep_until alone overshoots on Android, so the
+        last ~1 ms is a yield-spin to the absolute deadline.
 
     Optional performance feature, so a moved anchor only warns instead
     of failing the build (the game then runs uncapped, as before).
@@ -844,13 +851,20 @@ extern "C" std::atomic<unsigned long long> nacho_present_count{0};
 extern "C" std::atomic<unsigned long long> nacho_generated_count{0};
 extern "C" std::atomic<int> nacho_fps_cap{60};
 extern "C" std::atomic<int> nacho_frame_gen{1};
+// NACHO_FRAME_STATS: real-frame interval distribution for the perf log.
+extern "C" std::atomic<unsigned long long> nacho_frame_hist[7]{};
+extern "C" std::atomic<unsigned long long> nacho_frame_sum_ns{0};
+extern "C" std::atomic<unsigned long long> nacho_frame_max_ns{0};
 namespace {
 std::mutex nacho_pacing_mutex;
 std::chrono::steady_clock::time_point nacho_next_deadline{};
 // Sleep until the next guest-frame deadline for the configured cap.
 // Returns the frame interval (zero when uncapped). Deadlines that fall
 // far behind (loading hitch, pause) reset instead of bursting to catch
-// up, which would just re-cook the phone.
+// up, which would just re-cook the phone. Hybrid wait: sleep_until
+// overshoots by ~1 ms or more on Android, which turns a 60 fps cap
+// into an uneven 60/50/40 cadence, so only sleep to 1 ms before the
+// absolute deadline and yield-spin the rest (bounded, ~1 ms).
 std::chrono::steady_clock::duration NachoPaceGuestFrame() {
   const int cap = nacho_fps_cap.load(std::memory_order_relaxed);
   if (cap <= 0) {
@@ -865,10 +879,51 @@ std::chrono::steady_clock::duration NachoPaceGuestFrame() {
     nacho_next_deadline = now;
   }
   if (nacho_next_deadline > now) {
-    std::this_thread::sleep_until(nacho_next_deadline);
+    const auto spin_from =
+        nacho_next_deadline - std::chrono::milliseconds(1);
+    if (spin_from > now) {
+      std::this_thread::sleep_until(spin_from);
+    }
+    while (std::chrono::steady_clock::now() < nacho_next_deadline) {
+      std::this_thread::yield();
+    }
   }
   nacho_next_deadline += interval;
   return interval;
+}
+// Record one real (non-generated) frame interval. Intervals over 2 s
+// are pauses/loading screens, not hitches, and are skipped.
+void NachoRecordFrame() {
+  static std::atomic<long long> last_ns{0};
+  const long long now_ns =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(
+          std::chrono::steady_clock::now().time_since_epoch())
+          .count();
+  const long long prev_ns = last_ns.exchange(now_ns);
+  if (prev_ns <= 0) {
+    return;
+  }
+  const unsigned long long delta_ns =
+      static_cast<unsigned long long>(now_ns - prev_ns);
+  if (delta_ns > 2000000000ULL) {
+    return;
+  }
+  const unsigned long long delta_ms = delta_ns / 1000000ULL;
+  const int bucket = delta_ms <= 17 ? 0
+                     : delta_ms <= 20 ? 1
+                     : delta_ms <= 25 ? 2
+                     : delta_ms <= 33 ? 3
+                     : delta_ms <= 50 ? 4
+                     : delta_ms <= 100 ? 5
+                                       : 6;
+  nacho_frame_hist[bucket].fetch_add(1, std::memory_order_relaxed);
+  nacho_frame_sum_ns.fetch_add(delta_ns, std::memory_order_relaxed);
+  unsigned long long max_ns =
+      nacho_frame_max_ns.load(std::memory_order_relaxed);
+  while (delta_ns > max_ns &&
+         !nacho_frame_max_ns.compare_exchange_weak(
+             max_ns, delta_ns, std::memory_order_relaxed)) {
+  }
 }
 }  // namespace
 """
@@ -903,6 +958,7 @@ std::chrono::steady_clock::duration NachoPaceGuestFrame() {
         + "  if (result == PaintResult::kPresented ||\n"
         + "      result == PaintResult::kPresentedSuboptimal) {\n"
         + "    nacho_present_count.fetch_add(1, std::memory_order_relaxed);\n"
+        + "    NachoRecordFrame();  // NACHO_FRAME_STATS\n"
         + "    // NACHO_PACING frame generation 2x: duplicate present of the\n"
         + "    // same guest output half an interval later. Duplication\n"
         + "    // pacing only - no motion vectors, no blend (see patch).\n"
@@ -1014,7 +1070,16 @@ def patch_vulkan_pipeline_cache(sdk: pathlib.Path) -> None:
         vkCreateGraphicsPipelines, serializing the async creation
         threads);
       - merges and saves the blob back in ShutdownShaderStorage, which
-        runs both on shutdown and before a storage switch.
+        runs both on shutdown and before a storage switch;
+      - ALSO dumps each creation thread's own cache periodically
+        (every 20 creations or 30 s) to vk_pipeline_cache.bin.thread<N>:
+        the professor kills the app from recents, so the shutdown save
+        often never runs and every launch recompiled from scratch
+        (seed 0 bytes in the run #44 log). A thread dumping only its
+        own cache needs no extra synchronization (it is the only user
+        of that cache); at startup the per-thread blobs are merged
+        into each new thread cache. This kills first-appearance
+        pipeline hitches from the second launch on.
     A stale blob (driver update) falls back to an empty cache.
     """
     marker = "NACHO_VK_PIPELINE_CACHE"
@@ -1053,10 +1118,14 @@ def patch_vulkan_pipeline_cache(sdk: pathlib.Path) -> None:
             + "  // one VkPipelineCache per creation thread (see patch script).\n"
             + "  VkPipelineCache NachoThreadPipelineCache(\n"
             + "      const ui::vulkan::VulkanDevice* vulkan_device);\n"
+            + "  void NachoMaybeSaveThreadCache(\n"
+            + "      const ui::vulkan::VulkanDevice* vulkan_device,\n"
+            + "      VkPipelineCache cache);\n"
             + "  void NachoSaveAndDestroyPipelineCaches();\n"
             + "  std::mutex nacho_vk_cache_lock_;\n"
             + "  std::vector<VkPipelineCache> nacho_vk_caches_;\n"
             + "  std::vector<uint8_t> nacho_vk_cache_seed_;\n"
+            + "  std::vector<std::vector<uint8_t>> nacho_vk_cache_extra_seeds_;\n"
             + "  std::filesystem::path nacho_vk_cache_path_;\n"
             + "  std::atomic<uint32_t> nacho_vk_cache_generation_{0};\n",
             1,
@@ -1095,9 +1164,11 @@ VkPipelineCache VulkanPipelineCache::NachoThreadPipelineCache(
   }
   const ui::vulkan::VulkanDevice::Functions& dfn = vulkan_device->functions();
   std::vector<uint8_t> seed;
+  std::vector<std::vector<uint8_t>> extra_seeds;
   {
     std::lock_guard<std::mutex> lock(nacho_vk_cache_lock_);
     seed = nacho_vk_cache_seed_;
+    extra_seeds = nacho_vk_cache_extra_seeds_;
   }
   VkPipelineCacheCreateInfo create_info{};
   create_info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
@@ -1114,11 +1185,89 @@ VkPipelineCache VulkanPipelineCache::NachoThreadPipelineCache(
       return VK_NULL_HANDLE;
     }
   }
+  // Merge the per-thread blobs dumped periodically by the previous
+  // launch (the shutdown save often never runs: recents kill).
+  for (const std::vector<uint8_t>& extra : extra_seeds) {
+    if (extra.empty()) {
+      continue;
+    }
+    VkPipelineCacheCreateInfo extra_info{};
+    extra_info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+    extra_info.initialDataSize = extra.size();
+    extra_info.pInitialData = extra.data();
+    VkPipelineCache extra_cache = VK_NULL_HANDLE;
+    if (dfn.vkCreatePipelineCache(vulkan_device->device(), &extra_info,
+                                  nullptr, &extra_cache) == VK_SUCCESS &&
+        extra_cache != VK_NULL_HANDLE) {
+      dfn.vkMergePipelineCaches(vulkan_device->device(), cache, 1,
+                                &extra_cache);
+      dfn.vkDestroyPipelineCache(vulkan_device->device(), extra_cache,
+                                 nullptr);
+    }
+  }
   {
     std::lock_guard<std::mutex> lock(nacho_vk_cache_lock_);
     nacho_vk_caches_.push_back(cache);
   }
   return cache;
+}
+
+// Periodic per-thread dump, called by the creation thread right after
+// it creates a pipeline with its own cache (the only user of that
+// cache, so vkGetPipelineCacheData needs no extra synchronization).
+// Every 20 creations or 30 s, whichever first, so a recents kill loses
+// at most a few seconds of compiled pipelines.
+void VulkanPipelineCache::NachoMaybeSaveThreadCache(
+    const ui::vulkan::VulkanDevice* vulkan_device, VkPipelineCache cache) {
+  if (!vulkan_device || cache == VK_NULL_HANDLE) {
+    return;
+  }
+  thread_local int creations_since_save = 0;
+  thread_local std::chrono::steady_clock::time_point last_save{};
+  ++creations_since_save;
+  const auto now = std::chrono::steady_clock::now();
+  if (creations_since_save < 20 &&
+      now - last_save < std::chrono::seconds(30)) {
+    return;
+  }
+  creations_since_save = 0;
+  last_save = now;
+  std::filesystem::path path;
+  {
+    std::lock_guard<std::mutex> lock(nacho_vk_cache_lock_);
+    path = nacho_vk_cache_path_;
+  }
+  if (path.empty()) {
+    return;
+  }
+  path += ".thread";
+  path += std::to_string(
+      std::hash<std::thread::id>{}(std::this_thread::get_id()) % 64);
+  const ui::vulkan::VulkanDevice::Functions& dfn = vulkan_device->functions();
+  const VkDevice device = vulkan_device->device();
+  size_t data_size = 0;
+  if (dfn.vkGetPipelineCacheData(device, cache, &data_size, nullptr) !=
+          VK_SUCCESS ||
+      data_size == 0 || data_size > 64 * 1024 * 1024) {
+    return;
+  }
+  std::vector<uint8_t> data(data_size);
+  if (dfn.vkGetPipelineCacheData(device, cache, &data_size, data.data()) !=
+      VK_SUCCESS) {
+    return;
+  }
+  data.resize(data_size);
+  std::filesystem::path tmp_path = path;
+  tmp_path += ".tmp";
+  if (FILE* file = std::fopen(rex::path_to_utf8(tmp_path).c_str(), "wb")) {
+    const bool written =
+        std::fwrite(data.data(), 1, data.size(), file) == data.size();
+    std::fclose(file);
+    if (written) {
+      std::error_code ec;
+      std::filesystem::rename(tmp_path, path, ec);
+    }
+  }
 }
 
 void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
@@ -1188,6 +1337,10 @@ void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
     if anchor not in text:
         raise SystemExit(f"patch anchor not found in {cpp}: InitializeShaderStorage")
     text = text.replace(anchor, helpers + anchor, 1)
+    for include in ("<chrono>", "<thread>", "<functional>"):
+        if f"#include {include}" not in text:
+            text = text.replace("#include <atomic>\n",
+                                f"#include <atomic>\n#include {include}\n", 1)
 
     anchor = '  auto shader_storage_root = cache_root / "shaders";\n'
     if anchor not in text:
@@ -1212,17 +1365,54 @@ void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
       }
       std::fclose(nacho_file);
     }
+    // Per-thread blobs dumped periodically by the previous launch
+    // (vk_pipeline_cache.bin.thread<N>): merged into each new thread
+    // cache, so a recents kill no longer loses the whole cache.
+    std::vector<std::vector<uint8_t>> nacho_extra_seeds;
+    size_t nacho_extra_bytes = 0;
+    {
+      std::error_code nacho_ec;
+      for (const auto& nacho_entry :
+           std::filesystem::directory_iterator(cache_root, nacho_ec)) {
+        const std::string nacho_name =
+            nacho_entry.path().filename().string();
+        if (nacho_name.rfind("vk_pipeline_cache.bin.thread", 0) != 0 ||
+            nacho_name.size() > 4 &&
+                nacho_name.compare(nacho_name.size() - 4, 4, ".tmp") == 0) {
+          continue;
+        }
+        if (FILE* nacho_file = std::fopen(
+                rex::path_to_utf8(nacho_entry.path()).c_str(), "rb")) {
+          if (std::fseek(nacho_file, 0, SEEK_END) == 0) {
+            const long nacho_size = std::ftell(nacho_file);
+            if (nacho_size > 0 && nacho_size <= 64 * 1024 * 1024 &&
+                std::fseek(nacho_file, 0, SEEK_SET) == 0) {
+              std::vector<uint8_t> nacho_blob(size_t(nacho_size));
+              if (std::fread(nacho_blob.data(), 1, nacho_blob.size(),
+                             nacho_file) == nacho_blob.size()) {
+                nacho_extra_bytes += nacho_blob.size();
+                nacho_extra_seeds.push_back(std::move(nacho_blob));
+              }
+            }
+          }
+          std::fclose(nacho_file);
+        }
+      }
+    }
     {
       std::lock_guard<std::mutex> nacho_lock(nacho_vk_cache_lock_);
       nacho_vk_cache_path_ = nacho_cache_path;
       nacho_vk_cache_seed_ = std::move(nacho_seed);
+      nacho_vk_cache_extra_seeds_ = std::move(nacho_extra_seeds);
     }
     // Always log: run #42 had no line at all, which was indistinguishable
     // from the patch not running (it was a first launch with no blob yet,
     // and the log was captured mid-session, before the shutdown save).
-    REXGPU_INFO("NACHO_VK_PIPELINE_CACHE: seed {} bytes from {}",
-                nacho_vk_cache_seed_.size(),
-                rex::path_to_utf8(nacho_cache_path));
+    REXGPU_INFO(
+        "NACHO_VK_PIPELINE_CACHE: seed {} bytes + {} thread blobs "
+        "({} bytes) from {}",
+        nacho_vk_cache_seed_.size(), nacho_vk_cache_extra_seeds_.size(),
+        nacho_extra_bytes, rex::path_to_utf8(nacho_cache_path));
   }
 '''
     text = text.replace(anchor, anchor + load_seed, 1)
@@ -1245,9 +1435,42 @@ void VulkanPipelineCache::NachoSaveAndDestroyPipelineCaches() {
         raise SystemExit(f"patch anchor not found in {cpp}: vkCreateGraphicsPipelines")
     text = text.replace(
         anchor,
+        "  const VkPipelineCache nacho_thread_cache =\n"
+        "      NachoThreadPipelineCache(vulkan_device);  // NACHO_VK_PIPELINE_CACHE\n"
         "  VkResult create_result = dfn.vkCreateGraphicsPipelines(\n"
-        "      device, NachoThreadPipelineCache(vulkan_device), 1,\n"
-        "      &pipeline_create_info, nullptr, &pipeline);  // NACHO_VK_PIPELINE_CACHE\n",
+        "      device, nacho_thread_cache, 1,\n"
+        "      &pipeline_create_info, nullptr, &pipeline);\n"
+        "  if (create_result == VK_SUCCESS) {\n"
+        "    NachoMaybeSaveThreadCache(vulkan_device, nacho_thread_cache);\n"
+        "  }\n",
+        1,
+    )
+
+    # Precompile progress: stored pipelines are already created up front
+    # in InitializeShaderStorage (blocking, on creation threads); log
+    # progress so a slow first launch is visibly "preparing shaders"
+    # in the log instead of a silent hang, and so we can measure how
+    # long precompilation takes with/without the driver blob.
+    anchor = (
+        "        if (EnsurePipelineCreated(pipeline_creations[creation_index])) {\n"
+        "          created_pipeline_count.fetch_add(1);\n"
+        "        }\n"
+    )
+    if anchor not in text:
+        raise SystemExit(f"patch anchor not found in {cpp}: creation_worker")
+    text = text.replace(
+        anchor,
+        "        if (EnsurePipelineCreated(pipeline_creations[creation_index])) {\n"
+        "          const size_t nacho_created =\n"
+        "              created_pipeline_count.fetch_add(1) + 1;\n"
+        "          if (nacho_created % 50 == 0 ||\n"
+        "              nacho_created == pipeline_creations.size()) {\n"
+        "            REXGPU_INFO(\n"
+        "                \"NACHO_VK_PIPELINE_CACHE: precompiling shaders \"\n"
+        "                \"{}/{} pipelines\",\n"
+        "                nacho_created, pipeline_creations.size());\n"
+        "          }\n"
+        "        }\n",
         1,
     )
 

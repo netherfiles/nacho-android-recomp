@@ -77,9 +77,13 @@ public final class MainActivity extends Activity {
     private static final int[] FPS_CAPS = {30, 60, 90, 120, 0};
     private static final String[] FPS_LABELS =
             {"30 FPS", "60 FPS (recomendado)", "90 FPS", "120 FPS", "Ilimitado"};
-    private static final int[] RES_SCALES = {1, 2, 3};
+    // Unified internal resolution (Graficos tab): heights below 720 use
+    // the guest video mode (kernel clamps to >=640x480, so 854x480 is
+    // the floor), above 720 use the SDK integer draw scale.
+    private static final int[] RES_HEIGHTS = {480, 540, 720, 1440, 2160};
     private static final String[] RES_LABELS = {
-            "1280x720 (padrão)", "2560x1440 (pesado)", "3840x2160 (muito pesado)"};
+            "854x480 (mais leve)", "960x540 (leve)", "1280x720 (padrão)",
+            "2560x1440 (pesado)", "3840x2160 (muito pesado)"};
     private static final int[] FRAME_GENS = {1, 2};
     private static final String[] FRAME_GEN_LABELS =
             {"Desligado", "2x (experimental)"};
@@ -91,11 +95,13 @@ public final class MainActivity extends Activity {
             {"Contagem falsa (rápido)", "Real (preciso)"};
     private static final String[] ANISO_LABELS =
             {"Desligado (rápido)", "8x (nítido)"};
-    private static final int[] VIDEO_MODES = {720, 540};
-    private static final String[] VIDEO_MODE_LABELS =
-            {"1280x720 (padrão)", "960x540 (leve)"};
     // Custom Vulkan driver: 0 = system, 1 = RADV Xclipse from
     // /sdcard/Doritos/driver/ (zip or .so dropped there by the user).
+    private static final String[] SKIP_INCOMPLETE_LABELS =
+            {"Apresentar (suave)", "Pular frame (padrão SDK)"};
+    private static final int[] PIPELINE_THREADS = {1, 2, 4};
+    private static final String[] PIPELINE_THREADS_LABELS =
+            {"1 (leve)", "2 (recomendado)", "4 (compila rápido)"};
     private static final String[] DRIVER_VALUES = {"system", "radv"};
     private static final String[] DRIVER_LABELS =
             {"Sistema (padrão)", "RADV Xclipse (pasta driver)"};
@@ -109,8 +115,9 @@ public final class MainActivity extends Activity {
     private Spinner memexportSpinner;
     private Spinner occlusionSpinner;
     private Spinner anisoSpinner;
-    private Spinner videoModeSpinner;
     private Spinner submitSpinner;
+    private Spinner skipIncompleteSpinner;
+    private Spinner pipelineThreadsSpinner;
     private Spinner driverSpinner;
     private TextView driverStatus;
     private boolean driverExtracting;
@@ -247,8 +254,15 @@ public final class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         fpsSpinner = optionSpinner(FPS_LABELS,
                 indexOf(FPS_CAPS, prefs.getInt("fps_cap", 60)));
+        // Migrate old prefs: resolution_scale>1 wins, else video_mode.
+        int migratedHeight = prefs.getInt("resolution_height", 0);
+        if (migratedHeight == 0) {
+            int oldScale = prefs.getInt("resolution_scale", 1);
+            migratedHeight = oldScale > 1 ? oldScale * 720
+                    : prefs.getInt("video_mode", 720);
+        }
         resSpinner = optionSpinner(RES_LABELS,
-                indexOf(RES_SCALES, prefs.getInt("resolution_scale", 1)));
+                indexOf(RES_HEIGHTS, migratedHeight));
         frameGenSpinner = optionSpinner(FRAME_GEN_LABELS,
                 indexOf(FRAME_GENS, prefs.getInt("frame_gen", 1)));
         memexportSpinner = optionSpinner(MEMEXPORT_LABELS,
@@ -257,11 +271,13 @@ public final class MainActivity extends Activity {
                 indexOf(TOGGLES, prefs.getInt("occlusion_query", 0)));
         anisoSpinner = optionSpinner(ANISO_LABELS,
                 indexOf(TOGGLES, prefs.getInt("anisotropic", 0)));
-        videoModeSpinner = optionSpinner(VIDEO_MODE_LABELS,
-                indexOf(VIDEO_MODES, prefs.getInt("video_mode", 720)));
         submitSpinner = optionSpinner(
-                new String[]{"Agrupado (experimental)", "A cada buffer (padrão)"},
-                indexOf(TOGGLES, prefs.getInt("submit_each_buffer", 1)));
+                new String[]{"Agrupado (menos CPU)", "A cada buffer"},
+                indexOf(TOGGLES, prefs.getInt("submit_each_buffer", 0)));
+        skipIncompleteSpinner = optionSpinner(SKIP_INCOMPLETE_LABELS,
+                indexOf(TOGGLES, prefs.getInt("skip_incomplete_frames", 0)));
+        pipelineThreadsSpinner = optionSpinner(PIPELINE_THREADS_LABELS,
+                indexOf(PIPELINE_THREADS, prefs.getInt("pipeline_threads", 2)));
         driverSpinner = optionSpinner(DRIVER_LABELS,
                 "radv".equals(prefs.getString("vulkan_driver", "system")) ? 1 : 0);
 
@@ -408,8 +424,10 @@ public final class MainActivity extends Activity {
     private View graphicsPage() {
         LinearLayout page = optionsPage();
         page.addView(optionRow("Resolução interna", resSpinner));
-        page.addView(note("Resoluções acima de 720p pesam muito na GPU e esquentam "
-                + "o aparelho; 1280x720 é o ponto de equilíbrio."));
+        page.addView(note("Abaixo de 720p o guest renderiza menor (mais leve, "
+                + "menos calor, imagem mais macia); acima de 720p pesa muito na "
+                + "GPU. 1280x720 é o ponto de equilíbrio; se o FPS cair com o "
+                + "tempo, tente 960x540."));
         page.addView(optionRow("Gerador de quadros", frameGenSpinner));
         page.addView(note("Experimental: dobra a cadência de apresentação com quadro "
                 + "duplicado; não cria fluidez nova se o FPS real estiver baixo."));
@@ -426,8 +444,9 @@ public final class MainActivity extends Activity {
         page.addView(optionRow("Readback memexport", memexportSpinner));
         page.addView(optionRow("Occlusion query", occlusionSpinner));
         page.addView(optionRow("Filtro anisotrópico", anisoSpinner));
-        page.addView(optionRow("Modo de vídeo do guest", videoModeSpinner));
         page.addView(optionRow("Submit Vulkan", submitSpinner));
+        page.addView(optionRow("Frames incompletos", skipIncompleteSpinner));
+        page.addView(optionRow("Threads de shader", pipelineThreadsSpinner));
         page.addView(optionRow("Driver Vulkan", driverSpinner));
         driverStatus = note("");
         page.addView(driverStatus);
@@ -741,23 +760,31 @@ public final class MainActivity extends Activity {
             return;
         }
         int fpsCap = FPS_CAPS[fpsSpinner.getSelectedItemPosition()];
-        int resScale = RES_SCALES[resSpinner.getSelectedItemPosition()];
+        int resHeight = RES_HEIGHTS[resSpinner.getSelectedItemPosition()];
+        int resScale = resHeight > 720 ? resHeight / 720 : 1;
         int frameGen = FRAME_GENS[frameGenSpinner.getSelectedItemPosition()];
         int memexport = TOGGLES[memexportSpinner.getSelectedItemPosition()];
         int occlusion = TOGGLES[occlusionSpinner.getSelectedItemPosition()];
         int aniso = TOGGLES[anisoSpinner.getSelectedItemPosition()];
-        int videoMode = VIDEO_MODES[videoModeSpinner.getSelectedItemPosition()];
+        int videoMode = resHeight > 720 ? 720 : resHeight;
         int submit = TOGGLES[submitSpinner.getSelectedItemPosition()];
+        int skipIncomplete =
+                TOGGLES[skipIncompleteSpinner.getSelectedItemPosition()];
+        int pipelineThreads =
+                PIPELINE_THREADS[pipelineThreadsSpinner.getSelectedItemPosition()];
         String driver = DRIVER_VALUES[driverSpinner.getSelectedItemPosition()];
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putInt("fps_cap", fpsCap)
                 .putInt("resolution_scale", resScale)
+                .putInt("resolution_height", resHeight)
                 .putInt("frame_gen", frameGen)
                 .putInt("memexport_readback", memexport)
                 .putInt("occlusion_query", occlusion)
                 .putInt("anisotropic", aniso)
                 .putInt("video_mode", videoMode)
                 .putInt("submit_each_buffer", submit)
+                .putInt("skip_incomplete_frames", skipIncomplete)
+                .putInt("pipeline_threads", pipelineThreads)
                 .putString("vulkan_driver", driver)
                 .apply();
         try (FileWriter writer = new FileWriter(
@@ -770,6 +797,8 @@ public final class MainActivity extends Activity {
             writer.write("anisotropic=" + aniso + "\n");
             writer.write("video_mode=" + videoMode + "\n");
             writer.write("submit_each_buffer=" + submit + "\n");
+            writer.write("skip_incomplete_frames=" + skipIncomplete + "\n");
+            writer.write("pipeline_threads=" + pipelineThreads + "\n");
             writer.write("vulkan_driver=" + driver + "\n");
         } catch (IOException e) {
             Diag.logThrowable("saveOptions", e);
